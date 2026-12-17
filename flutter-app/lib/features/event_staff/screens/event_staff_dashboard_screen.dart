@@ -34,6 +34,7 @@ class EventStaffDashboardScreen extends StatefulWidget {
 class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
   int _currentIndex = 0;
   bool _isLoading = true;
+  String? _assignmentError;
   List<EventModel> _assignedEvents = [];
   int _selectedEventIndex = 0;
   List<ActivityItem> _recentEventActivities = [];
@@ -53,7 +54,10 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
   }
 
   Future<void> _loadAssignedEvents() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _assignmentError = null;
+    });
 
     try {
       final rawEvents =
@@ -80,9 +84,18 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
       if (_assignedEvents.isNotEmpty) {
         _loadCurrentEventDetails();
       }
+    } on EventAssignmentQueryException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _assignmentError = e.message;
+        _isLoading = false;
+      });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() {
+        _assignmentError = 'Unable to load assigned events. Please try again.';
+        _isLoading = false;
+      });
     }
   }
 
@@ -218,6 +231,22 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
   }
 
   Widget _buildHomeTab(EventModel? event) {
+    if (_assignmentError != null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(title: const Text('Event Staff Portal')),
+        body: EmptyStateView(
+          title: 'Could Not Load Events',
+          description:
+              'Hello ${widget.volunteer.name}, $_assignmentError '
+              'Please tap Retry or contact the administrator.',
+          icon: Icons.cloud_off_rounded,
+          actionLabel: 'Retry',
+          onActionPressed: _loadAssignedEvents,
+        ),
+      );
+    }
+
     if (_assignedEvents.isEmpty) {
       return Scaffold(
         backgroundColor: AppColors.background,

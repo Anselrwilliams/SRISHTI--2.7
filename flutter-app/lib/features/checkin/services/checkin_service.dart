@@ -608,9 +608,21 @@ class CheckinService {
       final response = await _supabaseService.client
           .from('events')
           .select()
-          .order('event_code');
+          .neq('status', 'cancelled')
+          .neq('category', 'SYSTEM')
+          .order('name', ascending: true);
 
-      return List<Map<String, dynamic>>.from(response);
+      final list = List<Map<String, dynamic>>.from(response)
+          .where((ev) =>
+              ev['category'] != 'SYSTEM' &&
+              ev['event_code'] != 'COPPER_SYS_CONFIG' &&
+              ev['event_code'] != 'CERT_TEMPLATE_CONFIG' &&
+              (ev['status']?.toString().toLowerCase() ?? '') != 'cancelled')
+          .toList()
+        ..sort((a, b) => (a['name']?.toString() ?? '')
+            .toLowerCase()
+            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
+      return list;
     } catch (_) {
       return [];
     }

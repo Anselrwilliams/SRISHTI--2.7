@@ -32,13 +32,19 @@ class SpotRegistrationService {
         final response = await _supabaseService.client
             .from('events')
             .select()
-            .order('event_code');
+            .neq('status', 'cancelled')
+            .neq('category', 'SYSTEM')
+            .order('name', ascending: true);
 
         final List<Map<String, dynamic>> rawList =
             List<Map<String, dynamic>>.from(response);
 
         if (rawList.isNotEmpty) {
-          return rawList.map((m) => EventModel.fromMap(m)).toList();
+          return rawList
+              .map((m) => EventModel.fromMap(m))
+              .where((e) => !e.isSystemEvent && !e.isCancelled && e.isSpotRegistrationEnabled)
+              .toList()
+            ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         }
       }
     } catch (e) {
@@ -83,8 +89,14 @@ class SpotRegistrationService {
       );
     }
 
+    if (!event.isSpotRegistrationEnabled) {
+      return SpotRegistrationResult.failure(
+        message: 'Spot registration is currently disabled for ${event.name}.',
+      );
+    }
+
     // 3. Validate Team Rules
-    if (event.isTeamEvent) {
+    if (event.supportsTeam) {
       final max = event.effectiveMaxTeamSize;
       if (draft.totalMembersCount > max) {
         return SpotRegistrationResult.failure(

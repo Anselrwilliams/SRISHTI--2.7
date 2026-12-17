@@ -186,7 +186,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
 
     // Assemble team members
     final List<TeamMemberModel> teamMembers = [];
-    if (_selectedEvent!.isTeamEvent) {
+    if (_selectedEvent!.supportsTeam) {
       for (final ctrlMap in _memberControllers) {
         teamMembers.add(
           TeamMemberModel(
@@ -298,7 +298,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
                         _buildSectionCard(
                           title: 'PARTICIPANT DETAILS',
                           icon: Icons.person_rounded,
-                          subtitle: _selectedEvent?.isTeamEvent == true
+                          subtitle: _selectedEvent?.supportsTeam == true
                               ? 'Primary Contact / Team Leader'
                               : 'Candidate Information',
                           children: [
@@ -390,7 +390,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
                         const SizedBox(height: 20),
 
                         // Section 3: Team Members Card (Conditional on Team Event)
-                        if (_selectedEvent?.isTeamEvent == true) ...[
+                        if (_selectedEvent?.supportsTeam == true) ...[
                           _buildTeamMembersCard(),
                           const SizedBox(height: 20),
                         ],
@@ -627,7 +627,11 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
         ),
       ),
       items: _availableEvents.map((ev) {
-        final typeLabel = ev.isTeamEvent ? 'Team (Max ${ev.effectiveMaxTeamSize})' : 'Individual';
+        final typeLabel = ev.isBothEvent
+            ? 'Solo / Team (Max ${ev.effectiveMaxTeamSize})'
+            : ev.isTeamEvent
+                ? 'Team (Max ${ev.effectiveMaxTeamSize})'
+                : 'Individual';
         return DropdownMenuItem<EventModel>(
           value: ev,
           child: Text(

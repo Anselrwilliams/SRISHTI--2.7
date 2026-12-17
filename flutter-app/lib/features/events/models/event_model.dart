@@ -18,6 +18,11 @@ class EventModel {
   final String registrationType;
   final int? maxTeamSize;
   final double? registrationFee;
+  final bool isSpotRegistrationEnabled;
+  final String prizePool;
+  final String? bannerUrl;
+  final String? rulesImageUrl;
+  final String? rulesText;
 
   const EventModel({
     required this.id,
@@ -36,11 +41,35 @@ class EventModel {
     this.registrationType = 'individual',
     this.maxTeamSize,
     this.registrationFee,
+    this.isSpotRegistrationEnabled = true,
+    this.prizePool = 'Prize Pool Updating',
+    this.bannerUrl,
+    this.rulesImageUrl,
+    this.rulesText,
   });
 
+  bool get isBothEvent => registrationType.trim().toLowerCase() == 'both';
   bool get isTeamEvent => registrationType.trim().toLowerCase() == 'team';
-  bool get isIndividualEvent => !isTeamEvent;
-  int get effectiveMaxTeamSize => maxTeamSize ?? (isTeamEvent ? 4 : 1);
+  bool get supportsTeam => isTeamEvent || isBothEvent;
+  bool get isIndividualEvent => registrationType.trim().toLowerCase() == 'individual';
+  int get effectiveMaxTeamSize => maxTeamSize ?? (supportsTeam ? 4 : 1);
+
+  bool get isSystemEvent =>
+      category.trim().toUpperCase() == 'SYSTEM' ||
+      eventCode == 'COPPER_SYS_CONFIG' ||
+      eventCode == 'CERT_TEMPLATE_CONFIG';
+
+  bool get isCancelled => status.trim().toLowerCase() == 'cancelled';
+
+  String get formattedPrizePool {
+    final trimmed = prizePool.trim();
+    if (trimmed.isEmpty) return 'Prize Pool Updating';
+    final numeric = double.tryParse(trimmed);
+    if (numeric != null) {
+      return '₹${numeric.toInt()}';
+    }
+    return trimmed;
+  }
 
   factory EventModel.fromMap(Map<String, dynamic> map) {
     final rawStart = map['start_time']?.toString();
@@ -75,7 +104,7 @@ class EventModel {
       name: map['name']?.toString() ?? 'Event',
       category: map['category']?.toString() ?? 'General',
       venue: map['venue']?.toString() ?? 'Main Campus',
-      date: map['date']?.toString() ?? map['event_date']?.toString() ?? 'Day 1',
+      date: map['date']?.toString() ?? map['event_date']?.toString() ?? '2027-01-08',
       time: combinedTime,
       startTime: formattedStart,
       endTime: formattedEnd,
@@ -86,6 +115,11 @@ class EventModel {
       registrationType: rawRegType,
       maxTeamSize: parsedMaxTeam,
       registrationFee: parsedFee,
+      isSpotRegistrationEnabled: map['is_spot_registration_enabled'] != false,
+      prizePool: map['prize_pool']?.toString() ?? 'Prize Pool Updating',
+      bannerUrl: map['banner_url']?.toString(),
+      rulesImageUrl: map['rules_image_url']?.toString(),
+      rulesText: map['rules_text']?.toString(),
     );
   }
 
@@ -106,6 +140,11 @@ class EventModel {
     String? registrationType,
     int? maxTeamSize,
     double? registrationFee,
+    bool? isSpotRegistrationEnabled,
+    String? prizePool,
+    String? bannerUrl,
+    String? rulesImageUrl,
+    String? rulesText,
   }) {
     return EventModel(
       id: id ?? this.id,
@@ -124,6 +163,11 @@ class EventModel {
       registrationType: registrationType ?? this.registrationType,
       maxTeamSize: maxTeamSize ?? this.maxTeamSize,
       registrationFee: registrationFee ?? this.registrationFee,
+      isSpotRegistrationEnabled: isSpotRegistrationEnabled ?? this.isSpotRegistrationEnabled,
+      prizePool: prizePool ?? this.prizePool,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
+      rulesImageUrl: rulesImageUrl ?? this.rulesImageUrl,
+      rulesText: rulesText ?? this.rulesText,
     );
   }
 }

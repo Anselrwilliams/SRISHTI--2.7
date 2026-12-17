@@ -36,7 +36,9 @@ class SpotRegistrationDraft {
     this.verifiedAt,
   });
 
-  bool get isTeamRegistration => selectedEvent?.isTeamEvent ?? false;
+  bool get isTeamRegistration =>
+      (selectedEvent?.isTeamEvent ?? false) ||
+      ((selectedEvent?.isBothEvent ?? false) && teamMembers.isNotEmpty);
 
   /// Total count of participants registered under this ticket: Leader (1) + Members.
   int get totalMembersCount => 1 + teamMembers.length;
