@@ -6,6 +6,9 @@ import '../../../core/widgets/unified/unified_design_system.dart';
 import '../../auth/models/volunteer_model.dart';
 import '../../checkin/models/attendance_mode.dart';
 import '../../checkin/services/checkin_service.dart';
+import '../../export/models/attendance_export_row.dart';
+import '../../export/services/attendance_export_service.dart';
+import '../../export/widgets/attendance_export_sheet.dart';
 import '../../history/models/activity_item.dart';
 import '../../participants/models/participant_model.dart';
 import '../../participants/screens/participant_detail_sheet.dart';
@@ -47,6 +50,7 @@ class _RegistrationDashboardScreenState
 
   late final CheckinService _checkinService;
   late final ParticipantService _participantService;
+  final AttendanceExportService _exportService = AttendanceExportService();
   bool _isOpeningParticipant = false;
 
   @override
@@ -354,6 +358,10 @@ class _RegistrationDashboardScreenState
       appBar: AppBar(
         title: const Text('FEST Arrivals'),
         actions: [
+          AttendanceExportButton(
+            scope: AttendanceExportScope.arrivals,
+            exportService: _exportService,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh',

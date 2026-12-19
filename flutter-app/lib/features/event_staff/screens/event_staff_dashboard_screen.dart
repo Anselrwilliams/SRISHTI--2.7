@@ -11,6 +11,9 @@ import '../../auth/models/volunteer_model.dart';
 import '../../checkin/models/attendance_mode.dart';
 import '../../checkin/services/checkin_service.dart';
 import '../../events/models/event_model.dart';
+import '../../export/models/attendance_export_row.dart';
+import '../../export/services/attendance_export_service.dart';
+import '../../export/widgets/attendance_export_sheet.dart';
 import '../../history/models/activity_item.dart';
 import '../../history/screens/history_screen.dart';
 import '../../participants/screens/participant_search_screen.dart';
@@ -41,6 +44,7 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
   List<Map<String, dynamic>> _eventRoster = [];
 
   final CheckinService _checkinService = CheckinService();
+  final AttendanceExportService _exportService = AttendanceExportService();
 
   EventModel? get _currentEvent =>
       _assignedEvents.isNotEmpty && _selectedEventIndex < _assignedEvents.length
@@ -442,6 +446,12 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
       appBar: AppBar(
         title: Text(event.name),
         actions: [
+          AttendanceExportButton(
+            scope: AttendanceExportScope.eventAttendance,
+            exportService: _exportService,
+            eventId: event.id,
+            eventLabel: event.name,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh',

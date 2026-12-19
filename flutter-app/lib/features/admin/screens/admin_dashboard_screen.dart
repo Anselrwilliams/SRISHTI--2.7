@@ -7,6 +7,9 @@ import '../../auth/models/volunteer_model.dart';
 import '../../checkin/models/attendance_mode.dart';
 import '../../checkin/services/checkin_service.dart';
 import '../../events/screens/events_screen.dart';
+import '../../export/models/attendance_export_row.dart';
+import '../../export/services/attendance_export_service.dart';
+import '../../export/widgets/attendance_export_sheet.dart';
 import '../../history/models/activity_item.dart';
 import '../../history/screens/history_screen.dart';
 import '../../participants/screens/participant_search_screen.dart';
@@ -40,6 +43,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<ActivityItem> _recentActivities = [];
 
   final CheckinService _checkinService = CheckinService();
+  final AttendanceExportService _exportService = AttendanceExportService();
 
   @override
   void initState() {
@@ -226,6 +230,48 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           icon: Icons.check_circle_rounded,
                           accentColor: AppColors.success,
                           showWave: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Admin Export Quick Actions (Fest Arrivals & All Event Attendance)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => showAttendanceExportSheet(
+                            context: context,
+                            scope: AttendanceExportScope.arrivals,
+                            exportService: _exportService,
+                          ),
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: const Text('Export Arrivals'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => showAttendanceExportSheet(
+                            context: context,
+                            scope: AttendanceExportScope.eventAttendance,
+                            exportService: _exportService,
+                          ),
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: const Text('Export Events'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
                         ),
                       ),
                     ],
