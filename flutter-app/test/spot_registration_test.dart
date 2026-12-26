@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:srishti_volunteer/features/auth/models/volunteer_model.dart';
 import 'package:srishti_volunteer/features/checkin/services/checkin_service.dart';
 import 'package:srishti_volunteer/features/events/models/event_model.dart';
+import 'package:srishti_volunteer/features/qr/screens/payment_qr_screen.dart';
 import 'package:srishti_volunteer/features/history/models/activity_item.dart';
 import 'package:srishti_volunteer/features/participants/services/participant_service.dart';
 import 'package:srishti_volunteer/features/registration/models/spot_registration_draft.dart';
@@ -92,344 +93,375 @@ void main() {
       status: 'active',
     );
 
-    test('1. EventModel parses dynamic registrationType and team limits correctly', () {
-      final individualMap = {
-        'id': 'ev-1',
-        'event_code': 'SOLO-01',
-        'name': 'Speed Typing',
-        'category': 'General',
-        'registration_type': 'individual',
-        'max_team_size': '1',
-        'fee': '100',
-      };
-      final soloEvent = EventModel.fromMap(individualMap);
-      expect(soloEvent.isIndividualEvent, isTrue);
-      expect(soloEvent.isTeamEvent, isFalse);
-      expect(soloEvent.effectiveMaxTeamSize, 1);
-      expect(soloEvent.registrationFee, 100.0);
+    test(
+      '1. EventModel parses dynamic registrationType and team limits correctly',
+      () {
+        final individualMap = {
+          'id': 'ev-1',
+          'event_code': 'SOLO-01',
+          'name': 'Speed Typing',
+          'category': 'General',
+          'registration_type': 'individual',
+          'max_team_size': '1',
+          'fee': '100',
+        };
+        final soloEvent = EventModel.fromMap(individualMap);
+        expect(soloEvent.isIndividualEvent, isTrue);
+        expect(soloEvent.isTeamEvent, isFalse);
+        expect(soloEvent.effectiveMaxTeamSize, 1);
+        expect(soloEvent.registrationFee, 100.0);
 
-      final teamMap = {
-        'id': 'ev-2',
-        'event_code': 'HACK-01',
-        'name': 'Hackathon',
-        'category': 'Coding',
-        'registration_type': 'team',
-        'max_team_size': '4',
-        'amount': '400',
-      };
-      final teamEvent = EventModel.fromMap(teamMap);
-      expect(teamEvent.isTeamEvent, isTrue);
-      expect(teamEvent.isIndividualEvent, isFalse);
-      expect(teamEvent.effectiveMaxTeamSize, 4);
-      expect(teamEvent.registrationFee, 400.0);
-    });
+        final teamMap = {
+          'id': 'ev-2',
+          'event_code': 'HACK-01',
+          'name': 'Hackathon',
+          'category': 'Coding',
+          'registration_type': 'team',
+          'max_team_size': '4',
+          'amount': '400',
+        };
+        final teamEvent = EventModel.fromMap(teamMap);
+        expect(teamEvent.isTeamEvent, isTrue);
+        expect(teamEvent.isIndividualEvent, isFalse);
+        expect(teamEvent.effectiveMaxTeamSize, 4);
+        expect(teamEvent.registrationFee, 400.0);
+      },
+    );
 
-    test('2. SpotRegistrationDraft calculates fee and UPI payment deep link', () {
-      const event = EventModel(
-        id: 'ev-1',
-        eventCode: 'SOLO-01',
-        name: 'Coding Comp',
-        category: 'Coding',
-        registrationType: 'individual',
-        registrationFee: 150.0,
-      );
+    test(
+      '2. SpotRegistrationDraft calculates fee and UPI payment deep link',
+      () {
+        const event = EventModel(
+          id: 'ev-1',
+          eventCode: 'SOLO-01',
+          name: 'Coding Comp',
+          category: 'Coding',
+          registrationType: 'individual',
+          registrationFee: 150.0,
+        );
 
-      final draft = SpotRegistrationDraft(
-        fullName: 'Karthik',
-        phone: '9876543210',
-        email: 'karthik@fest.com',
-        college: 'GEC Thrissur',
-        selectedEvent: event,
-      );
+        final draft = SpotRegistrationDraft(
+          fullName: 'Karthik',
+          phone: '9876543210',
+          email: 'karthik@fest.com',
+          college: 'GEC Thrissur',
+          selectedEvent: event,
+        );
 
-      expect(draft.effectiveAmount, 150.0);
-      expect(draft.totalMembersCount, 1);
-      expect(draft.upiPaymentUrl, contains('upi://pay?'));
-      expect(draft.upiPaymentUrl, contains('am=150'));
-    });
+        expect(draft.effectiveAmount, 150.0);
+        expect(draft.totalMembersCount, 1);
+        expect(draft.upiPaymentUrl, contains('upi://pay?'));
+        expect(draft.upiPaymentUrl, contains('am=150'));
+      },
+    );
 
-    testWidgets('3. Registration Coordinator sees SPOT REGISTRATION on Dashboard',
-        (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: RegistrationDashboardScreen(
-            volunteer: regCoordinator,
-            checkinService: MockCheckinService(),
-            participantService: ParticipantService(),
+    testWidgets(
+      '3. Registration Coordinator sees SPOT REGISTRATION on Dashboard',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RegistrationDashboardScreen(
+              volunteer: regCoordinator,
+              checkinService: MockCheckinService(),
+              participantService: ParticipantService(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('FEST CHECK-IN'), findsOneWidget);
-      expect(find.text('SPOT REGISTRATION'), findsOneWidget);
-      expect(find.text('On-spot participant registration & pass'), findsOneWidget);
-    });
+        expect(find.text('FEST CHECK-IN'), findsOneWidget);
+        expect(find.text('SPOT REGISTRATION'), findsOneWidget);
+        expect(
+          find.text('On-spot participant registration & pass'),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('4. Event Staff receives Access Denied when opening SpotRegistrationScreen',
-        (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: SpotRegistrationScreen(
-            volunteer: eventStaff,
+    testWidgets(
+      '4. Event Staff receives Access Denied when opening SpotRegistrationScreen',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: SpotRegistrationScreen(volunteer: eventStaff),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Access Denied'), findsWidgets);
-      expect(
-        find.text('Only Registration Coordinators can access Spot Registration.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('5. SpotRegistrationScreen validates required fields and formats',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final mockService = MockSpotRegistrationService();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SpotRegistrationScreen(
-            volunteer: regCoordinator,
-            spotRegistrationService: mockService,
+        expect(find.text('Access Denied'), findsWidgets);
+        expect(
+          find.text(
+            'Only Registration Coordinators can access Spot Registration.',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          findsOneWidget,
+        );
+      },
+    );
 
-      // Tap Continue to Payment without filling form
-      final continueButton = find.text('Continue to Payment');
-      expect(continueButton, findsOneWidget);
-      await tester.tap(continueButton);
-      await tester.pumpAndSettle();
+    testWidgets(
+      '5. SpotRegistrationScreen validates required fields and formats',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      // Check validation error messages
-      expect(find.text('Full Name is required'), findsOneWidget);
-      expect(find.text('Phone number is required'), findsOneWidget);
-      expect(find.text('Email is required'), findsOneWidget);
-      expect(find.text('College is required'), findsOneWidget);
+        final mockService = MockSpotRegistrationService();
 
-      // Enter invalid email and short phone
-      await tester.enterText(find.byType(TextFormField).at(0), 'Rahul');
-      await tester.enterText(find.byType(TextFormField).at(1), '1234');
-      await tester.enterText(find.byType(TextFormField).at(2), 'invalid-email');
-      await tester.enterText(find.byType(TextFormField).at(3), 'GEC');
-      await tester.tap(continueButton);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Enter a valid 10-digit phone number'), findsOneWidget);
-      expect(find.text('Enter a valid email address'), findsOneWidget);
-    });
-
-    testWidgets('6. Team event allows adding and removing team members up to max limit',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final mockService = MockSpotRegistrationService();
-      const teamEvent = EventModel(
-        id: 'ev-team',
-        eventCode: 'HACK-01',
-        name: 'Hackathon',
-        category: 'Coding',
-        registrationType: 'team',
-        maxTeamSize: 3, // Leader + 2 extra members
-        registrationFee: 300.0,
-      );
-      mockService.mockEvents = [teamEvent];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SpotRegistrationScreen(
-            volunteer: regCoordinator,
-            spotRegistrationService: mockService,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotRegistrationScreen(
+              volunteer: regCoordinator,
+              spotRegistrationService: mockService,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Team members card should be displayed
-      expect(find.text('TEAM MEMBERS'), findsOneWidget);
-      expect(find.text('Add Member'), findsOneWidget);
+        // Tap Continue to Payment without filling form
+        final continueButton = find.text('Continue to Payment');
+        expect(continueButton, findsOneWidget);
+        await tester.tap(continueButton);
+        await tester.pumpAndSettle();
 
-      // Add Member #2
-      await tester.tap(find.text('Add Member'));
-      await tester.pumpAndSettle();
-      expect(find.text('Member #2'), findsOneWidget);
+        // Check validation error messages
+        expect(find.text('Full Name is required'), findsOneWidget);
+        expect(find.text('Phone number is required'), findsOneWidget);
+        expect(find.text('Email is required'), findsOneWidget);
+        expect(find.text('College is required'), findsOneWidget);
 
-      // Add Member #3
-      await tester.tap(find.text('Add Member'));
-      await tester.pumpAndSettle();
-      expect(find.text('Member #3'), findsOneWidget);
+        // Enter invalid email and short phone
+        await tester.enterText(find.byType(TextFormField).at(0), 'Rahul');
+        await tester.enterText(find.byType(TextFormField).at(1), '1234');
+        await tester.enterText(
+          find.byType(TextFormField).at(2),
+          'invalid-email',
+        );
+        await tester.enterText(find.byType(TextFormField).at(3), 'GEC');
+        await tester.tap(continueButton);
+        await tester.pumpAndSettle();
 
-      // Limit reached: Max is 3 (1 leader + 2 members). "Add Member" button should disappear
-      expect(find.text('Add Member'), findsNothing);
+        expect(
+          find.text('Enter a valid 10-digit phone number'),
+          findsOneWidget,
+        );
+        expect(find.text('Enter a valid email address'), findsOneWidget);
+      },
+    );
 
-      // Remove Member #3
-      await tester.tap(find.byIcon(Icons.delete_outline_rounded).last);
-      await tester.pumpAndSettle();
-      expect(find.text('Member #3'), findsNothing);
-      expect(find.text('Add Member'), findsOneWidget);
-    });
+    testWidgets(
+      '6. Team event allows adding and removing team members up to max limit',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-    testWidgets('7. SpotPaymentScreen displays UPI QR and requires coordinator verification',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+        final mockService = MockSpotRegistrationService();
+        const teamEvent = EventModel(
+          id: 'ev-team',
+          eventCode: 'HACK-01',
+          name: 'Hackathon',
+          category: 'Coding',
+          registrationType: 'team',
+          maxTeamSize: 3, // Leader + 2 extra members
+          registrationFee: 300.0,
+        );
+        mockService.mockEvents = [teamEvent];
 
-      const event = EventModel(
-        id: 'ev-1',
-        eventCode: 'TEST-01',
-        name: 'Web Dev Sprint',
-        category: 'Web',
-        registrationFee: 200.0,
-      );
-
-      final draft = SpotRegistrationDraft(
-        fullName: 'Ananya Nair',
-        phone: '9876543210',
-        email: 'ananya@fest.org',
-        college: 'Model Engineering College',
-        selectedEvent: event,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SpotPaymentScreen(
-            volunteer: regCoordinator,
-            draft: draft,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotRegistrationScreen(
+              volunteer: regCoordinator,
+              spotRegistrationService: mockService,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // UPI QR must be rendered
-      expect(find.byType(QrImageView), findsOneWidget);
-      expect(find.text('PAYMENT QR'), findsOneWidget);
-      expect(find.text('Pending'), findsOneWidget);
-      expect(find.text('Verify Payment Received'), findsOneWidget);
+        // Team members card should be displayed
+        expect(find.text('TEAM MEMBERS'), findsOneWidget);
+        expect(find.text('Add Member'), findsOneWidget);
 
-      // Tap Continue without verifying payment -> should warn and not navigate
-      await tester.tap(find.text('Verify Payment to Continue'));
-      await tester.pumpAndSettle();
-      expect(find.text('Verify Payment to Continue'), findsOneWidget);
+        // Add Member #2
+        await tester.tap(find.text('Add Member'));
+        await tester.pumpAndSettle();
+        expect(find.text('Member #2'), findsOneWidget);
 
-      // Verify payment
-      await tester.tap(find.text('Verify Payment Received'));
-      await tester.pumpAndSettle();
+        // Add Member #3
+        await tester.tap(find.text('Add Member'));
+        await tester.pumpAndSettle();
+        expect(find.text('Member #3'), findsOneWidget);
 
-      // Status changes to Verified
-      expect(find.text('Verified'), findsWidgets);
-      expect(find.text('Confirm Registration'), findsOneWidget);
-    });
+        // Limit reached: Max is 3 (1 leader + 2 members). "Add Member" button should disappear
+        expect(find.text('Add Member'), findsNothing);
 
-    testWidgets('8. SpotConfirmationScreen summarizes data and handles registration success',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+        // Remove Member #3
+        await tester.tap(find.byIcon(Icons.delete_outline_rounded).last);
+        await tester.pumpAndSettle();
+        expect(find.text('Member #3'), findsNothing);
+        expect(find.text('Add Member'), findsOneWidget);
+      },
+    );
 
-      final mockService = MockSpotRegistrationService();
-      const event = EventModel(
-        id: 'ev-1',
-        eventCode: 'TEST-01',
-        name: 'Coding Sprint',
-        category: 'Coding',
-        registrationFee: 150.0,
-      );
+    testWidgets(
+      '7. SpotPaymentScreen displays UPI QR and requires coordinator verification',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final verifiedDraft = SpotRegistrationDraft(
-        fullName: 'Karthik Raj',
-        phone: '9876543212',
-        email: 'karthik@test.org',
-        college: 'GEC Thrissur',
-        selectedEvent: event,
-        isPaymentVerified: true,
-      );
+        const event = EventModel(
+          id: 'ev-1',
+          eventCode: 'TEST-01',
+          name: 'Web Dev Sprint',
+          category: 'Web',
+          registrationFee: 200.0,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SpotConfirmationScreen(
-            volunteer: regCoordinator,
-            draft: verifiedDraft,
-            spotRegistrationService: mockService,
+        final draft = SpotRegistrationDraft(
+          fullName: 'Ananya Nair',
+          phone: '9876543210',
+          email: 'ananya@fest.org',
+          college: 'Model Engineering College',
+          selectedEvent: event,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotPaymentScreen(volunteer: regCoordinator, draft: draft),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Karthik Raj'), findsOneWidget);
-      expect(find.text('Coding Sprint'), findsOneWidget);
-      expect(find.text('PAYMENT VERIFIED'), findsOneWidget);
-      expect(find.text('Complete Registration'), findsOneWidget);
+        // Exact Payment QR image asset must be rendered
+        final imageFinder = find.byType(Image);
+        expect(imageFinder, findsOneWidget);
+        final imageWidget = tester.widget<Image>(imageFinder);
+        expect(
+          imageWidget.image,
+          const AssetImage(PaymentQrScreen.qrAssetPath),
+        );
+        expect(find.text('PAYMENT QR'), findsOneWidget);
+        expect(find.text('Pending'), findsOneWidget);
+        expect(find.text('Verify Payment Received'), findsOneWidget);
 
-      // Complete registration
-      await tester.tap(find.text('Complete Registration'));
-      await tester.pumpAndSettle();
+        // Tap Continue without verifying payment -> should warn and not navigate
+        await tester.tap(find.text('Verify Payment to Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Verify Payment to Continue'), findsOneWidget);
 
-      expect(mockService.createCalled, isTrue);
-      // Navigates to SpotSuccessScreen
-      expect(find.text('Registration Successful! 🎉'), findsOneWidget);
-      expect(find.text('SRI27-9999'), findsOneWidget);
-    });
+        // Verify payment
+        await tester.tap(find.text('Verify Payment Received'));
+        await tester.pumpAndSettle();
 
-    testWidgets('9. SpotSuccessScreen renders scannable Participant QR and participant code',
-        (tester) async {
-      const event = EventModel(
-        id: 'ev-1',
-        eventCode: 'TEST-01',
-        name: 'Coding Sprint',
-        category: 'Coding',
-      );
+        // Status changes to Verified
+        expect(find.text('Verified'), findsWidgets);
+        expect(find.text('Confirm Registration'), findsOneWidget);
+      },
+    );
 
-      final draft = SpotRegistrationDraft(
-        fullName: 'Rahul Sharma',
-        college: 'GEC Thrissur',
-        selectedEvent: event,
-      );
+    testWidgets(
+      '8. SpotConfirmationScreen summarizes data and handles registration success',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      const result = SpotRegistrationResult(
-        isSuccess: true,
-        participantCode: 'SRI27-0105',
-        message: 'Success',
-        event: event,
-      );
+        final mockService = MockSpotRegistrationService();
+        const event = EventModel(
+          id: 'ev-1',
+          eventCode: 'TEST-01',
+          name: 'Coding Sprint',
+          category: 'Coding',
+          registrationFee: 150.0,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SpotSuccessScreen(
-            volunteer: regCoordinator,
-            result: result,
-            draft: draft,
+        final verifiedDraft = SpotRegistrationDraft(
+          fullName: 'Karthik Raj',
+          phone: '9876543212',
+          email: 'karthik@test.org',
+          college: 'GEC Thrissur',
+          selectedEvent: event,
+          isPaymentVerified: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotConfirmationScreen(
+              volunteer: regCoordinator,
+              draft: verifiedDraft,
+              spotRegistrationService: mockService,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('SRI27-0105'), findsOneWidget);
-      expect(find.text('FEST PARTICIPANT CODE'), findsOneWidget);
+        expect(find.text('Karthik Raj'), findsOneWidget);
+        expect(find.text('Coding Sprint'), findsOneWidget);
+        expect(find.text('PAYMENT VERIFIED'), findsOneWidget);
+        expect(find.text('Complete Registration'), findsOneWidget);
 
-      // Participant QR must be rendered with ONLY the participant code
-      final qrFinder = find.byType(QrImageView);
-      expect(qrFinder, findsOneWidget);
+        // Complete registration
+        await tester.tap(find.text('Complete Registration'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Register Another Participant'), findsOneWidget);
-      expect(find.text('Back to Registration Desk'), findsOneWidget);
-    });
+        expect(mockService.createCalled, isTrue);
+        // Navigates to SpotSuccessScreen
+        expect(find.text('Registration Successful! 🎉'), findsOneWidget);
+        expect(find.text('SRI27-9999'), findsOneWidget);
+      },
+    );
 
-    test('10. SpotRegistrationService returns empty list when Supabase has no events',
-        () async {
+    testWidgets(
+      '9. SpotSuccessScreen renders scannable Participant QR and participant code',
+      (tester) async {
+        const event = EventModel(
+          id: 'ev-1',
+          eventCode: 'TEST-01',
+          name: 'Coding Sprint',
+          category: 'Coding',
+        );
+
+        final draft = SpotRegistrationDraft(
+          fullName: 'Rahul Sharma',
+          college: 'GEC Thrissur',
+          selectedEvent: event,
+        );
+
+        const result = SpotRegistrationResult(
+          isSuccess: true,
+          participantCode: 'SRI27-0105',
+          message: 'Success',
+          event: event,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotSuccessScreen(
+              volunteer: regCoordinator,
+              result: result,
+              draft: draft,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('SRI27-0105'), findsOneWidget);
+        expect(find.text('FEST PARTICIPANT CODE'), findsOneWidget);
+
+        // Participant QR must be rendered with ONLY the participant code
+        final qrFinder = find.byType(QrImageView);
+        expect(qrFinder, findsOneWidget);
+
+        expect(find.text('Register Another Participant'), findsOneWidget);
+        expect(find.text('Back to Registration Desk'), findsOneWidget);
+      },
+    );
+
+    test('10. SpotRegistrationService returns empty list when Supabase has no events', () async {
       final realService = SpotRegistrationService();
       // Without Supabase initialization, getAvailableEvents returns empty list
       final events = await realService.getAvailableEvents();
@@ -437,51 +469,50 @@ void main() {
     });
 
     testWidgets(
-        '11. SpotRegistrationScreen displays "No Events Available" with retry option when events are empty',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      '11. SpotRegistrationScreen displays "No Events Available" with retry option when events are empty',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final emptyMockService = MockSpotRegistrationService();
-      emptyMockService.mockEvents = []; // Initially empty
+        final emptyMockService = MockSpotRegistrationService();
+        emptyMockService.mockEvents = []; // Initially empty
 
-      // Override getAvailableEvents directly to return empty list
-      bool retried = false;
-      final customEmptyService = _CustomEmptyEventsService(
-        onRetry: () => retried = true,
-      );
+        // Override getAvailableEvents directly to return empty list
+        bool retried = false;
+        final customEmptyService = _CustomEmptyEventsService(
+          onRetry: () => retried = true,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SpotRegistrationScreen(
-            volunteer: regCoordinator,
-            spotRegistrationService: customEmptyService,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotRegistrationScreen(
+              volunteer: regCoordinator,
+              spotRegistrationService: customEmptyService,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Should display empty events view
-      expect(find.text('No Events Available'), findsOneWidget);
-      expect(
-        find.text(
-          'Unable to load events from the festival database or no events are currently published for spot registration.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Retry Loading Events'), findsOneWidget);
+        // Should display empty events view
+        expect(find.text('No Events Available'), findsOneWidget);
+        expect(
+          find.text(
+            'Unable to load events from the festival database or no events are currently published for spot registration.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Retry Loading Events'), findsOneWidget);
 
-      // Tap retry button
-      await tester.tap(find.text('Retry Loading Events'));
-      await tester.pumpAndSettle();
-      expect(retried, isTrue);
-    });
+        // Tap retry button
+        await tester.tap(find.text('Retry Loading Events'));
+        await tester.pumpAndSettle();
+        expect(retried, isTrue);
+      },
+    );
 
-    test(
-        '12. Supabase unavailable returns failure, no success result, and no fake participant code',
-        () async {
+    test('12. Supabase unavailable returns failure, no success result, and no fake participant code', () async {
       final service = SpotRegistrationService();
       const event = EventModel(
         id: 'ev-test-1',
@@ -521,9 +552,7 @@ void main() {
       );
     });
 
-    test(
-        '13. Edge Function 200 success returns SpotRegistrationResult.success with server-provided codes and IDs',
-        () async {
+    test('13. Edge Function 200 success returns SpotRegistrationResult.success with server-provided codes and IDs', () async {
       final service = _MockEdgeFunctionService(
         (payload) async => FunctionResponse(
           status: 200,
@@ -568,15 +597,12 @@ void main() {
       expect(result.message, 'Spot Registration completed successfully!');
     });
 
-    test(
-        '14. Edge Function 403 Forbidden maps to Access Denied message and registration failure',
-        () async {
+    test('14. Edge Function 403 Forbidden maps to Access Denied message and registration failure', () async {
       final service = _MockEdgeFunctionService(
         (payload) async => throw const FunctionsHttpException(
           status: 403,
           details: {
-            'error':
-                'Forbidden: Only Registration Coordinators and Admins can perform Spot Registrations',
+            'error': 'Forbidden: Only Registration Coordinators and Admins can perform Spot Registrations',
           },
         ),
       );
@@ -611,56 +637,55 @@ void main() {
     });
 
     test(
-        '15. Edge Function 409 Conflict maps to duplicate registration result',
-        () async {
-      final service = _MockEdgeFunctionService(
-        (payload) async => throw const FunctionsHttpException(
-          status: 409,
-          details: {
-            'error': 'DUPLICATE_REGISTRATION: Participant is already registered',
-            'is_duplicate': true,
-          },
-        ),
-      );
+      '15. Edge Function 409 Conflict maps to duplicate registration result',
+      () async {
+        final service = _MockEdgeFunctionService(
+          (payload) async => throw const FunctionsHttpException(
+            status: 409,
+            details: {
+              'error':
+                  'DUPLICATE_REGISTRATION: Participant is already registered',
+              'is_duplicate': true,
+            },
+          ),
+        );
 
-      const event = EventModel(
-        id: 'ev-test-1',
-        eventCode: 'TEST-01',
-        name: 'Coding Sprint',
-        category: 'Coding',
-        registrationFee: 150.0,
-      );
-      final draft = SpotRegistrationDraft(
-        fullName: 'Meera Nair',
-        phone: '9876543212',
-        email: 'meera@fest.com',
-        college: 'GEC Barton Hill',
-        selectedEvent: event,
-        isPaymentVerified: true,
-      );
+        const event = EventModel(
+          id: 'ev-test-1',
+          eventCode: 'TEST-01',
+          name: 'Coding Sprint',
+          category: 'Coding',
+          registrationFee: 150.0,
+        );
+        final draft = SpotRegistrationDraft(
+          fullName: 'Meera Nair',
+          phone: '9876543212',
+          email: 'meera@fest.com',
+          college: 'GEC Barton Hill',
+          selectedEvent: event,
+          isPaymentVerified: true,
+        );
 
-      final result = await service.createSpotRegistration(
-        draft: draft,
-        volunteerId: 'vol-coord-1',
-      );
+        final result = await service.createSpotRegistration(
+          draft: draft,
+          volunteerId: 'vol-coord-1',
+        );
 
-      expect(result.isSuccess, isFalse);
-      expect(result.isDuplicate, isTrue);
-      expect(
-        result.message,
-        'Meera Nair is already registered for Coding Sprint.',
-      );
-    });
+        expect(result.isSuccess, isFalse);
+        expect(result.isDuplicate, isTrue);
+        expect(
+          result.message,
+          'Meera Nair is already registered for Coding Sprint.',
+        );
+      },
+    );
 
-    test(
-        '16. Edge Function 422 maps to event unavailable or spot registration disabled',
-        () async {
+    test('16. Edge Function 422 maps to event unavailable or spot registration disabled', () async {
       final service = _MockEdgeFunctionService(
         (payload) async => throw const FunctionsHttpException(
           status: 422,
           details: {
-            'error':
-                'SPOT_REGISTRATION_DISABLED: Spot registration is closed for this event',
+            'error': 'SPOT_REGISTRATION_DISABLED: Spot registration is closed for this event',
           },
         ),
       );
@@ -694,154 +719,155 @@ void main() {
     });
 
     test(
-        '17. Edge Function 500 maps to user-safe database failure message',
-        () async {
-      final service = _MockEdgeFunctionService(
-        (payload) async => throw const FunctionsHttpException(
-          status: 500,
-          details: {
-            'error': 'Internal server error',
-          },
-        ),
-      );
+      '17. Edge Function 500 maps to user-safe database failure message',
+      () async {
+        final service = _MockEdgeFunctionService(
+          (payload) async => throw const FunctionsHttpException(
+            status: 500,
+            details: {'error': 'Internal server error'},
+          ),
+        );
 
-      const event = EventModel(
-        id: 'ev-test-1',
-        eventCode: 'TEST-01',
-        name: 'Coding Sprint',
-        category: 'Coding',
-        registrationFee: 150.0,
-      );
-      final draft = SpotRegistrationDraft(
-        fullName: 'George V',
-        phone: '9876543216',
-        email: 'george@fest.com',
-        college: 'GEC Thrissur',
-        selectedEvent: event,
-        isPaymentVerified: true,
-      );
+        const event = EventModel(
+          id: 'ev-test-1',
+          eventCode: 'TEST-01',
+          name: 'Coding Sprint',
+          category: 'Coding',
+          registrationFee: 150.0,
+        );
+        final draft = SpotRegistrationDraft(
+          fullName: 'George V',
+          phone: '9876543216',
+          email: 'george@fest.com',
+          college: 'GEC Thrissur',
+          selectedEvent: event,
+          isPaymentVerified: true,
+        );
 
-      final result = await service.createSpotRegistration(
-        draft: draft,
-        volunteerId: 'vol-coord-1',
-      );
+        final result = await service.createSpotRegistration(
+          draft: draft,
+          volunteerId: 'vol-coord-1',
+        );
 
-      expect(result.isSuccess, isFalse);
-      expect(
-        result.message,
-        'Registration could not be completed. No registration was saved.',
-      );
-    });
+        expect(result.isSuccess, isFalse);
+        expect(
+          result.message,
+          'Registration could not be completed. No registration was saved.',
+        );
+      },
+    );
 
     testWidgets(
-        '18. SpotConfirmationScreen shows failure dialog with Retry/Back and does not show success screen or QR on failed write',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      '18. SpotConfirmationScreen shows failure dialog with Retry/Back and does not show success screen or QR on failed write',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final failingService = MockSpotRegistrationService();
-      failingService.mockResult = SpotRegistrationResult.failure(
-        message: 'Registration could not be completed. No registration was saved.',
-      );
+        final failingService = MockSpotRegistrationService();
+        failingService.mockResult = SpotRegistrationResult.failure(
+          message:
+              'Registration could not be completed. No registration was saved.',
+        );
 
-      const event = EventModel(
-        id: 'ev-1',
-        eventCode: 'TEST-01',
-        name: 'Coding Sprint',
-        category: 'Coding',
-        registrationFee: 150.0,
-      );
+        const event = EventModel(
+          id: 'ev-1',
+          eventCode: 'TEST-01',
+          name: 'Coding Sprint',
+          category: 'Coding',
+          registrationFee: 150.0,
+        );
 
-      final verifiedDraft = SpotRegistrationDraft(
-        fullName: 'Karthik Raj',
-        phone: '9876543212',
-        email: 'karthik@test.org',
-        college: 'GEC Thrissur',
-        selectedEvent: event,
-        isPaymentVerified: true,
-      );
+        final verifiedDraft = SpotRegistrationDraft(
+          fullName: 'Karthik Raj',
+          phone: '9876543212',
+          email: 'karthik@test.org',
+          college: 'GEC Thrissur',
+          selectedEvent: event,
+          isPaymentVerified: true,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SpotConfirmationScreen(
-            volunteer: regCoordinator,
-            draft: verifiedDraft,
-            spotRegistrationService: failingService,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotConfirmationScreen(
+              volunteer: regCoordinator,
+              draft: verifiedDraft,
+              spotRegistrationService: failingService,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Tap Complete Registration
-      await tester.tap(find.text('Complete Registration'));
-      await tester.pumpAndSettle();
+        // Tap Complete Registration
+        await tester.tap(find.text('Complete Registration'));
+        await tester.pumpAndSettle();
 
-      // SpotSuccessScreen must NOT be present
-      expect(find.byType(SpotSuccessScreen), findsNothing);
-      expect(find.text('Registration Successful! 🎉'), findsNothing);
-      expect(find.byType(QrImageView), findsNothing);
+        // SpotSuccessScreen must NOT be present
+        expect(find.byType(SpotSuccessScreen), findsNothing);
+        expect(find.text('Registration Successful! 🎉'), findsNothing);
+        expect(find.byType(QrImageView), findsNothing);
 
-      // Failure dialog must appear with exact user-safe message
-      expect(find.text('Registration Failed'), findsOneWidget);
-      expect(
-        find.text('Registration could not be completed. No registration was saved.'),
-        findsOneWidget,
-      );
-      expect(find.text('Back'), findsOneWidget);
-      expect(find.text('Retry'), findsOneWidget);
+        // Failure dialog must appear with exact user-safe message
+        expect(find.text('Registration Failed'), findsOneWidget);
+        expect(
+          find.text(
+            'Registration could not be completed. No registration was saved.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Back'), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
 
-      // Tapping Back dismisses the dialog
-      await tester.tap(find.text('Back'));
-      await tester.pumpAndSettle();
-      expect(find.text('Registration Failed'), findsNothing);
+        // Tapping Back dismisses the dialog
+        await tester.tap(find.text('Back'));
+        await tester.pumpAndSettle();
+        expect(find.text('Registration Failed'), findsNothing);
 
-      // We are still on ConfirmationScreen and can retry
-      expect(find.text('Complete Registration'), findsOneWidget);
+        // We are still on ConfirmationScreen and can retry
+        expect(find.text('Complete Registration'), findsOneWidget);
 
-      // Now tap Complete Registration again, and test Retry in dialog
-      await tester.tap(find.text('Complete Registration'));
-      await tester.pumpAndSettle();
-      expect(find.text('Registration Failed'), findsOneWidget);
+        // Now tap Complete Registration again, and test Retry in dialog
+        await tester.tap(find.text('Complete Registration'));
+        await tester.pumpAndSettle();
+        expect(find.text('Registration Failed'), findsOneWidget);
 
-      // Change mockResult to success before tapping Retry
-      failingService.mockResult = SpotRegistrationResult.success(
-        participantCode: 'SRI27-8888',
-        message: 'Success',
-        event: event,
-      );
+        // Change mockResult to success before tapping Retry
+        failingService.mockResult = SpotRegistrationResult.success(
+          participantCode: 'SRI27-8888',
+          message: 'Success',
+          event: event,
+        );
 
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
 
-      // Now it navigates to SpotSuccessScreen with QR
-      expect(find.byType(SpotSuccessScreen), findsOneWidget);
-      expect(find.text('Registration Successful! 🎉'), findsOneWidget);
-      expect(find.text('SRI27-8888'), findsOneWidget);
-      expect(find.byType(QrImageView), findsOneWidget);
-    });
+        // Now it navigates to SpotSuccessScreen with QR
+        expect(find.byType(SpotSuccessScreen), findsOneWidget);
+        expect(find.text('Registration Successful! 🎉'), findsOneWidget);
+        expect(find.text('SRI27-8888'), findsOneWidget);
+        expect(find.byType(QrImageView), findsOneWidget);
+      },
+    );
 
     test('19. Real transaction reference entered by coordinator is passed to Edge Function payload', () async {
       Map<String, dynamic>? capturedPayload;
-      final service = _MockEdgeFunctionService(
-        (payload) async {
-          capturedPayload = payload;
-          return FunctionResponse(
-            status: 200,
-            data: {
-              'success': true,
-              'data': {
-                'participant_id': 'part-uuid-102',
-                'participant_code': 'SRI27-0106',
-                'registration_id': 'reg-uuid-202',
-                'status': 'registered',
-                'payment_status': 'verified',
-              },
+      final service = _MockEdgeFunctionService((payload) async {
+        capturedPayload = payload;
+        return FunctionResponse(
+          status: 200,
+          data: {
+            'success': true,
+            'data': {
+              'participant_id': 'part-uuid-102',
+              'participant_code': 'SRI27-0106',
+              'registration_id': 'reg-uuid-202',
+              'status': 'registered',
+              'payment_status': 'verified',
             },
-          );
-        },
-      );
+          },
+        );
+      });
 
       const event = EventModel(
         id: 'ev-test-1',

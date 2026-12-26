@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/time_formatter.dart';
 import '../../../core/widgets/floating_nav_bar.dart';
@@ -15,6 +16,7 @@ import '../../participants/screens/participant_detail_sheet.dart';
 import '../../participants/screens/participant_search_screen.dart';
 import '../../participants/services/participant_service.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../qr/screens/payment_qr_screen.dart';
 import '../../scanner/screens/scan_screen.dart';
 import 'spot_registration_screen.dart';
 
@@ -99,8 +101,29 @@ class _RegistrationDashboardScreenState
 
   String _getFormattedDate() {
     final now = DateTime.now();
-    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${weekdays[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}';
   }
 
@@ -138,10 +161,7 @@ class _RegistrationDashboardScreenState
         }
       },
       child: Scaffold(
-        body: IndexedStack(
-          index: _currentIndex,
-          children: screens,
-        ),
+        body: IndexedStack(index: _currentIndex, children: screens),
         bottomNavigationBar: FloatingNavBar(
           currentIndex: _currentIndex,
           isDark: _currentIndex == 1,
@@ -184,8 +204,11 @@ class _RegistrationDashboardScreenState
                   UnifiedAppHeader(
                     dateText: _getFormattedDate(),
                     greeting: _getGreeting(),
-                    highlightedText: widget.volunteer.name.isNotEmpty &&
-                            !widget.volunteer.name.toLowerCase().contains('coordinator')
+                    highlightedText:
+                        widget.volunteer.name.isNotEmpty &&
+                            !widget.volunteer.name.toLowerCase().contains(
+                              'coordinator',
+                            )
                         ? widget.volunteer.name
                         : 'Registration',
                     roleSubtitle: 'Registration Desk • Gate Entry',
@@ -197,13 +220,16 @@ class _RegistrationDashboardScreenState
                   UnifiedSearchBar(
                     placeholder: 'Search participant code, name, phone...',
                     onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const ParticipantSearchScreen(
-                            mode: AttendanceMode.arrival,
-                          ),
-                        ),
-                      ).then((_) => _loadArrivalStats());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ParticipantSearchScreen(
+                                    mode: AttendanceMode.arrival,
+                                  ),
+                            ),
+                          )
+                          .then((_) => _loadArrivalStats());
                     },
                   ),
                   const SizedBox(height: 18),
@@ -234,21 +260,31 @@ class _RegistrationDashboardScreenState
                     subtitle: 'On-spot participant registration & pass',
                     icon: Icons.person_add_alt_1_rounded,
                     onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => SpotRegistrationScreen(
-                            volunteer: widget.volunteer,
-                          ),
-                        ),
-                      ).then((_) => _loadArrivalStats());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) => SpotRegistrationScreen(
+                                volunteer: widget.volunteer,
+                              ),
+                            ),
+                          )
+                          .then((_) => _loadArrivalStats());
                     },
                   ),
+                  const SizedBox(height: 12),
+
+                  const PaymentQrQuickAction(),
                   const SizedBox(height: 18),
 
                   // Unified Statistics Cards (3 compact cards: Registered, Arrived, Pending)
-                  if (_errorMessage != null && _totalParticipants == 0 && _totalArrived == 0)
+                  if (_errorMessage != null &&
+                      _totalParticipants == 0 &&
+                      _totalArrived == 0)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.errorBg,
                         borderRadius: BorderRadius.circular(18),
@@ -256,7 +292,11 @@ class _RegistrationDashboardScreenState
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.cloud_off_rounded, color: AppColors.error, size: 20),
+                          const Icon(
+                            Icons.cloud_off_rounded,
+                            color: AppColors.error,
+                            size: 20,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -270,7 +310,11 @@ class _RegistrationDashboardScreenState
                           ),
                           TextButton.icon(
                             onPressed: _loadArrivalStats,
-                            icon: const Icon(Icons.refresh_rounded, size: 16, color: AppColors.electricBlue),
+                            icon: const Icon(
+                              Icons.refresh_rounded,
+                              size: 16,
+                              color: AppColors.electricBlue,
+                            ),
                             label: const Text(
                               'Retry',
                               style: TextStyle(
@@ -335,7 +379,9 @@ class _RegistrationDashboardScreenState
                         source: act.source,
                         statusLabel: 'Arrived',
                         statusColor: AppColors.success,
-                        timeString: TimeFormatter.formatRelativeTime(act.timestamp),
+                        timeString: TimeFormatter.formatRelativeTime(
+                          act.timestamp,
+                        ),
                         exactTime: TimeFormatter.formatExactTime(act.timestamp),
                         eventOrGate: act.gateOrVenue,
                         onTap: () => _openParticipantDetails(act),
@@ -371,13 +417,15 @@ class _RegistrationDashboardScreenState
             icon: const Icon(Icons.search_rounded),
             tooltip: 'Search Participant',
             onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const ParticipantSearchScreen(
-                    mode: AttendanceMode.arrival,
-                  ),
-                ),
-              ).then((_) => _loadArrivalStats());
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (context) => const ParticipantSearchScreen(
+                        mode: AttendanceMode.arrival,
+                      ),
+                    ),
+                  )
+                  .then((_) => _loadArrivalStats());
             },
           ),
         ],
@@ -385,7 +433,9 @@ class _RegistrationDashboardScreenState
       body: _recentArrivals.isEmpty
           ? Center(
               child: Text(
-                _isLoading ? 'Loading arrivals...' : 'No arrivals recorded yet.',
+                _isLoading
+                    ? 'Loading arrivals...'
+                    : 'No arrivals recorded yet.',
                 style: const TextStyle(color: AppColors.textSecondary),
               ),
             )
@@ -419,8 +469,9 @@ class _RegistrationDashboardScreenState
     setState(() => _isOpeningParticipant = true);
 
     try {
-      final participantData =
-          await _participantService.getParticipantByCode(cleanCode);
+      final participantData = await _participantService.getParticipantByCode(
+        cleanCode,
+      );
       if (participantData == null) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

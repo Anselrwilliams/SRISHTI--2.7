@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/time_formatter.dart';
 import '../../../core/widgets/floating_nav_bar.dart';
@@ -14,6 +15,7 @@ import '../../history/models/activity_item.dart';
 import '../../history/screens/history_screen.dart';
 import '../../participants/screens/participant_search_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../qr/screens/payment_qr_screen.dart';
 import '../../scanner/screens/scan_screen.dart';
 
 /// Admin overview dashboard showing festival-wide metrics, event statuses,
@@ -21,10 +23,7 @@ import '../../scanner/screens/scan_screen.dart';
 class AdminDashboardScreen extends StatefulWidget {
   final VolunteerModel volunteer;
 
-  const AdminDashboardScreen({
-    super.key,
-    required this.volunteer,
-  });
+  const AdminDashboardScreen({super.key, required this.volunteer});
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -90,8 +89,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   String _getFormattedDate() {
     final now = DateTime.now();
-    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${weekdays[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}';
   }
 
@@ -109,10 +129,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: screens,
-      ),
+      body: IndexedStack(index: _currentIndex, children: screens),
       bottomNavigationBar: FloatingNavBar(
         currentIndex: _currentIndex,
         onTap: _navigateToTab,
@@ -142,9 +159,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
+        body: Center(child: CircularProgressIndicator()),
       );
     }
 
@@ -168,7 +183,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     highlightedText: widget.volunteer.name.isNotEmpty
                         ? widget.volunteer.name
                         : 'Administrator',
-                    roleSubtitle: 'Festival Administration • Central Operations',
+                    roleSubtitle:
+                        'Festival Administration • Central Operations',
                     statusIndicatorColor: AppColors.cyan,
                   ),
                   const SizedBox(height: 18),
@@ -197,13 +213,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     title: 'FESTIVAL MONITOR',
                     subtitle: 'Quick scan and attendee verify',
                     onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const ScanScreen(
-                            mode: AttendanceMode.arrival,
-                          ),
-                        ),
-                      ).then((_) => _loadFestivalStats());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) => const ScanScreen(
+                                mode: AttendanceMode.arrival,
+                              ),
+                            ),
+                          )
+                          .then((_) => _loadFestivalStats());
                     },
                   ),
                   const SizedBox(height: 18),
@@ -276,6 +294,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+
+                  const PaymentQrQuickAction(),
                   const SizedBox(height: 24),
 
                   // Unified Activity Section
@@ -283,9 +304,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     title: 'Live FEST Scans',
                     actionLabel: 'History',
                     onActionTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (context) => const HistoryScreen()),
-                      ).then((_) => _loadFestivalStats());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) => const HistoryScreen(),
+                            ),
+                          )
+                          .then((_) => _loadFestivalStats());
                     },
                     emptyMessage: 'No scans recorded in the database yet.',
                     children: _recentActivities.take(6).map((act) {
@@ -293,10 +318,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       return UnifiedActivityCard(
                         participantName: act.participantName,
                         participantCode: act.participantCode,
-                        source: act.eventName ?? (isArrival ? 'Campus Arrival' : 'Manual Scan'),
+                        source:
+                            act.eventName ??
+                            (isArrival ? 'Campus Arrival' : 'Manual Scan'),
                         statusLabel: isArrival ? 'Arrival' : 'Attended',
-                        statusColor: isArrival ? AppColors.success : AppColors.electricBlue,
-                        timeString: TimeFormatter.formatRelativeTime(act.timestamp),
+                        statusColor: isArrival
+                            ? AppColors.success
+                            : AppColors.electricBlue,
+                        timeString: TimeFormatter.formatRelativeTime(
+                          act.timestamp,
+                        ),
                         exactTime: TimeFormatter.formatExactTime(act.timestamp),
                       );
                     }).toList(),

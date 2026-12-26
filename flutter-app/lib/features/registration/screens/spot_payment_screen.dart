@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/unified/unified_design_system.dart';
 import '../../auth/models/volunteer_model.dart';
 import '../../events/models/event_model.dart';
+import '../../qr/screens/payment_qr_screen.dart';
 import '../models/spot_registration_draft.dart';
 import '../services/spot_registration_service.dart';
 import 'spot_confirmation_screen.dart';
@@ -160,7 +160,9 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: _draft.isPaymentVerified ? AppColors.success : AppColors.warning,
+              color: _draft.isPaymentVerified
+                  ? AppColors.success
+                  : AppColors.warning,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
@@ -277,7 +279,9 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: event.isTeamEvent ? AppColors.purple : AppColors.blue,
+                    color: event.isTeamEvent
+                        ? AppColors.purple
+                        : AppColors.blue,
                   ),
                 ),
               ),
@@ -334,7 +338,10 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: AppColors.textSecondary,
+          ),
         ),
         Flexible(
           child: Text(
@@ -365,7 +372,11 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.qr_code_2_rounded, size: 20, color: AppColors.blue),
+              const Icon(
+                Icons.qr_code_2_rounded,
+                size: 20,
+                color: AppColors.blue,
+              ),
               const SizedBox(width: 8),
               const Text(
                 'PAYMENT QR',
@@ -381,7 +392,10 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
           const SizedBox(height: 4),
           Text(
             'Scan to pay ₹${feeAmount.toStringAsFixed(0)} via any UPI App',
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 16),
 
@@ -400,18 +414,13 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
                 ),
               ],
             ),
-            child: QrImageView(
-              data: _draft.upiPaymentUrl,
-              version: QrVersions.auto,
-              size: 190.0,
-              gapless: true,
-              eyeStyle: const QrEyeStyle(
-                eyeShape: QrEyeShape.square,
-                color: Color(0xFF0A0F1D),
-              ),
-              dataModuleStyle: const QrDataModuleStyle(
-                dataModuleShape: QrDataModuleShape.square,
-                color: Color(0xFF0A0F1D),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                PaymentQrScreen.qrAssetPath,
+                width: 220,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
               ),
             ),
           ),
@@ -438,7 +447,11 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
             ),
             child: const Row(
               children: [
-                Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.warning),
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: AppColors.warning,
+                ),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -462,7 +475,9 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _draft.isPaymentVerified ? AppColors.successBg : AppColors.surface,
+        color: _draft.isPaymentVerified
+            ? AppColors.successBg
+            : AppColors.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: _draft.isPaymentVerified
@@ -481,7 +496,9 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
                     ? Icons.verified_rounded
                     : Icons.admin_panel_settings_rounded,
                 size: 20,
-                color: _draft.isPaymentVerified ? AppColors.success : AppColors.blue,
+                color: _draft.isPaymentVerified
+                    ? AppColors.success
+                    : AppColors.blue,
               ),
               const SizedBox(width: 8),
               Text(
@@ -554,8 +571,11 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle_rounded,
-                      color: AppColors.success, size: 28),
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    color: AppColors.success,
+                    size: 28,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -618,7 +638,11 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+            const Icon(
+              Icons.arrow_forward_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
           ],
         ),
       ),

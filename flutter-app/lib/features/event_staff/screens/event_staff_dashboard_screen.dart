@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/widgets/floating_nav_bar.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/supabase_service.dart';
@@ -18,6 +19,7 @@ import '../../history/models/activity_item.dart';
 import '../../history/screens/history_screen.dart';
 import '../../participants/screens/participant_search_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../qr/screens/payment_qr_screen.dart';
 import '../../scanner/screens/scan_screen.dart';
 
 /// Role-specific dashboard for Event Staff coordinators.
@@ -25,13 +27,11 @@ import '../../scanner/screens/scan_screen.dart';
 class EventStaffDashboardScreen extends StatefulWidget {
   final VolunteerModel volunteer;
 
-  const EventStaffDashboardScreen({
-    super.key,
-    required this.volunteer,
-  });
+  const EventStaffDashboardScreen({super.key, required this.volunteer});
 
   @override
-  State<EventStaffDashboardScreen> createState() => _EventStaffDashboardScreenState();
+  State<EventStaffDashboardScreen> createState() =>
+      _EventStaffDashboardScreenState();
 }
 
 class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
@@ -48,8 +48,8 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
 
   EventModel? get _currentEvent =>
       _assignedEvents.isNotEmpty && _selectedEventIndex < _assignedEvents.length
-          ? _assignedEvents[_selectedEventIndex]
-          : null;
+      ? _assignedEvents[_selectedEventIndex]
+      : null;
 
   @override
   void initState() {
@@ -64,18 +64,21 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
     });
 
     try {
-      final rawEvents =
-          await SupabaseService.instance.getAssignedEvents(widget.volunteer.id);
+      final rawEvents = await SupabaseService.instance.getAssignedEvents(
+        widget.volunteer.id,
+      );
 
       final List<EventModel> loaded = [];
       for (final raw in rawEvents) {
         final model = EventModel.fromMap(raw);
         // Fetch live registered and attendance counts from Supabase
         final counts = await _checkinService.getEventCounts(model.id);
-        loaded.add(model.copyWith(
-          registrationCount: counts['registered'] ?? 0,
-          attendanceCount: counts['attended'] ?? 0,
-        ));
+        loaded.add(
+          model.copyWith(
+            registrationCount: counts['registered'] ?? 0,
+            attendanceCount: counts['attended'] ?? 0,
+          ),
+        );
       }
 
       if (!mounted) return;
@@ -109,8 +112,10 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
 
     try {
       final counts = await _checkinService.getEventCounts(event.id);
-      final activities =
-          await _checkinService.getEventRecentActivities(event.id, limit: 5);
+      final activities = await _checkinService.getEventRecentActivities(
+        event.id,
+        limit: 5,
+      );
       final roster = await _checkinService.getEventRoster(event.id);
 
       if (!mounted) return;
@@ -135,8 +140,29 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
 
   String _getFormattedDate() {
     final now = DateTime.now();
-    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${weekdays[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}';
   }
 
@@ -176,9 +202,7 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
+        body: Center(child: CircularProgressIndicator()),
       );
     }
 
@@ -199,7 +223,10 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
           : const Scaffold(
               backgroundColor: AppColors.surfaceDark,
               body: Center(
-                child: Text('No assigned event selected.', style: TextStyle(color: Colors.white)),
+                child: Text(
+                  'No assigned event selected.',
+                  style: TextStyle(color: Colors.white),
+                ),
               ),
             ),
       _buildEventTab(event),
@@ -215,17 +242,18 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
       },
       child: Scaffold(
         extendBody: true,
-        body: IndexedStack(
-          index: _currentIndex,
-          children: screens,
-        ),
+        body: IndexedStack(index: _currentIndex, children: screens),
         bottomNavigationBar: FloatingNavBar(
           currentIndex: _currentIndex,
           onTap: _navigateToTab,
           isDark: _currentIndex == 1,
           items: const [
             FloatingNavItem(icon: Icons.home_rounded, label: 'Home'),
-            FloatingNavItem(icon: Icons.qr_code_scanner_rounded, label: 'Scan', isPrimaryScan: true),
+            FloatingNavItem(
+              icon: Icons.qr_code_scanner_rounded,
+              label: 'Scan',
+              isPrimaryScan: true,
+            ),
             FloatingNavItem(icon: Icons.event_note_rounded, label: 'Event'),
             FloatingNavItem(icon: Icons.person_rounded, label: 'Profile'),
           ],
@@ -238,7 +266,16 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
     if (_assignmentError != null) {
       return Scaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Event Staff Portal')),
+        appBar: AppBar(
+          title: const Text('Event Staff Portal'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.qr_code_2_rounded),
+              tooltip: 'Payment QR Code',
+              onPressed: () => PaymentQrScreen.open(context),
+            ),
+          ],
+        ),
         body: EmptyStateView(
           title: 'Could Not Load Events',
           description:
@@ -254,7 +291,16 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
     if (_assignedEvents.isEmpty) {
       return Scaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Event Staff Portal')),
+        appBar: AppBar(
+          title: const Text('Event Staff Portal'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.qr_code_2_rounded),
+              tooltip: 'Payment QR Code',
+              onPressed: () => PaymentQrScreen.open(context),
+            ),
+          ],
+        ),
         body: EmptyStateView(
           title: 'No Assigned Events',
           description:
@@ -290,6 +336,9 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                     roleSubtitle: 'Event Coordinator',
                     statusIndicatorColor: AppColors.cyan,
                   ),
+                  const SizedBox(height: 12),
+
+                  const PaymentQrQuickAction(),
                   const SizedBox(height: 18),
 
                   // Multiple Events Selector (if coordinator is assigned to > 1 event)
@@ -297,7 +346,9 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: List.generate(_assignedEvents.length, (index) {
+                        children: List.generate(_assignedEvents.length, (
+                          index,
+                        ) {
                           final isSelected = _selectedEventIndex == index;
                           final ev = _assignedEvents[index];
                           return Padding(
@@ -314,14 +365,20 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                               selectedColor: AppColors.surfaceDark,
                               backgroundColor: AppColors.surface,
                               labelStyle: TextStyle(
-                                color: isSelected ? AppColors.cyan : AppColors.textSecondary,
-                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                color: isSelected
+                                    ? AppColors.cyan
+                                    : AppColors.textSecondary,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                                 fontSize: 12,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
                                 side: BorderSide(
-                                  color: isSelected ? AppColors.cyan : AppColors.borderLight,
+                                  color: isSelected
+                                      ? AppColors.cyan
+                                      : AppColors.borderLight,
                                 ),
                               ),
                             ),
@@ -334,17 +391,20 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
 
                   // Unified Search Bar
                   UnifiedSearchBar(
-                    placeholder: 'Search participant for ${effectiveEvent.name}...',
+                    placeholder:
+                        'Search participant for ${effectiveEvent.name}...',
                     onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => ParticipantSearchScreen(
-                            mode: AttendanceMode.event,
-                            eventId: effectiveEvent.id,
-                            eventName: effectiveEvent.name,
-                          ),
-                        ),
-                      ).then((_) => _loadCurrentEventDetails());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) => ParticipantSearchScreen(
+                                mode: AttendanceMode.event,
+                                eventId: effectiveEvent.id,
+                                eventName: effectiveEvent.name,
+                              ),
+                            ),
+                          )
+                          .then((_) => _loadCurrentEventDetails());
                     },
                   ),
                   const SizedBox(height: 18),
@@ -358,7 +418,9 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                     title: effectiveEvent.name,
                     venue: effectiveEvent.venue ?? 'CS Lab 3',
                     date: effectiveEvent.date ?? 'Oct 2, 2026',
-                    time: TimeFormatter.formatTimeOrRange(effectiveEvent.time).isNotEmpty
+                    time:
+                        TimeFormatter.formatTimeOrRange(effectiveEvent.time)
+                            .isNotEmpty
                         ? TimeFormatter.formatTimeOrRange(effectiveEvent.time)
                         : (effectiveEvent.time ?? '10:30 AM - 12:30 PM'),
                     onTap: () => _navigateToTab(2),
@@ -406,11 +468,16 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                     title: 'Event Scans',
                     actionLabel: 'History',
                     onActionTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (context) => const HistoryScreen()),
-                      ).then((_) => _loadCurrentEventDetails());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) => const HistoryScreen(),
+                            ),
+                          )
+                          .then((_) => _loadCurrentEventDetails());
                     },
-                    emptyMessage: 'No attendance records marked yet for ${effectiveEvent.name}.',
+                    emptyMessage:
+                        'No attendance records marked yet for ${effectiveEvent.name}.',
                     children: _recentEventActivities.map((item) {
                       return UnifiedActivityCard(
                         participantName: item.participantName,
@@ -418,8 +485,12 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                         source: item.source,
                         statusLabel: 'Attended',
                         statusColor: AppColors.success,
-                        timeString: TimeFormatter.formatRelativeTime(item.timestamp),
-                        exactTime: TimeFormatter.formatExactTime(item.timestamp),
+                        timeString: TimeFormatter.formatRelativeTime(
+                          item.timestamp,
+                        ),
+                        exactTime: TimeFormatter.formatExactTime(
+                          item.timestamp,
+                        ),
                       );
                     }).toList(),
                   ),
@@ -482,7 +553,10 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.cyan.withAlpha(20),
                           borderRadius: BorderRadius.circular(8),
@@ -517,9 +591,15 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                     '${event.date ?? 'Day 1'}${TimeFormatter.formatTimeOrRange(event.time).isNotEmpty ? ' • ${TimeFormatter.formatTimeOrRange(event.time)}' : (event.time != null && event.time!.isNotEmpty ? ' • ${event.time}' : '')}',
                   ),
                   const Divider(height: 16),
-                  _buildDetailRow('Registered', '${event.registrationCount} Participants'),
+                  _buildDetailRow(
+                    'Registered',
+                    '${event.registrationCount} Participants',
+                  ),
                   const Divider(height: 16),
-                  _buildDetailRow('Present at Event', '${event.attendanceCount} Checked In'),
+                  _buildDetailRow(
+                    'Present at Event',
+                    '${event.attendanceCount} Checked In',
+                  ),
                 ],
               ),
             ),
@@ -529,15 +609,17 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
               title: 'Registered Participants (${_eventRoster.length})',
               actionLabel: 'Search',
               onActionTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => ParticipantSearchScreen(
-                      mode: AttendanceMode.event,
-                      eventId: event.id,
-                      eventName: event.name,
-                    ),
-                  ),
-                ).then((_) => _loadCurrentEventDetails());
+                Navigator.of(context)
+                    .push(
+                      MaterialPageRoute(
+                        builder: (context) => ParticipantSearchScreen(
+                          mode: AttendanceMode.event,
+                          eventId: event.id,
+                          eventName: event.name,
+                        ),
+                      ),
+                    )
+                    .then((_) => _loadCurrentEventDetails());
               },
             ),
             const SizedBox(height: 10),
@@ -564,18 +646,26 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
               )
             else
               ..._eventRoster.map((reg) {
-                final participant = reg['participants'] as Map<String, dynamic>?;
+                final participant =
+                    reg['participants'] as Map<String, dynamic>?;
                 final pName = participant?['name']?.toString() ?? 'Participant';
-                final pCode = participant?['participant_code']?.toString() ?? '—';
+                final pCode =
+                    participant?['participant_code']?.toString() ?? '—';
                 final college = participant?['college']?.toString() ?? '';
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.borderLight, width: 1.2),
+                    border: Border.all(
+                      color: AppColors.borderLight,
+                      width: 1.2,
+                    ),
                     boxShadow: AppColors.softShadow,
                   ),
                   child: Row(
@@ -590,7 +680,10 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
                         child: Center(
                           child: Text(
                             pName.isNotEmpty ? pName[0].toUpperCase() : 'P',
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
@@ -636,10 +729,7 @@ class _EventStaffDashboardScreenState extends State<EventStaffDashboardScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            fontSize: 13,
-            color: AppColors.textSecondary,
-          ),
+          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),
         Text(
           value,

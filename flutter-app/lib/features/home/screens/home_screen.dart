@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/utils/time_formatter.dart';
@@ -14,6 +15,7 @@ import '../../participants/models/participant_model.dart';
 import '../../participants/screens/participant_detail_sheet.dart';
 import '../../participants/screens/participant_search_screen.dart';
 import '../../participants/services/participant_service.dart';
+import '../../qr/screens/payment_qr_screen.dart';
 
 /// Volunteer Home Dashboard displaying greetings, authoritative Supabase metrics
 /// (Registered, Arrived, and Pending Arrival), prominent Festival Arrival Scan QR hero,
@@ -108,7 +110,8 @@ class HomeScreenState extends State<HomeScreen> {
 
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Unable to load live attendance metrics. Check network connection.';
+        _errorMessage =
+            'Unable to load live attendance metrics. Check network connection.';
       });
     }
   }
@@ -121,8 +124,9 @@ class HomeScreenState extends State<HomeScreen> {
     setState(() => _isOpeningParticipant = true);
 
     try {
-      final participantData =
-          await _participantService.getParticipantByCode(cleanCode);
+      final participantData = await _participantService.getParticipantByCode(
+        cleanCode,
+      );
       if (participantData == null) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -169,8 +173,29 @@ class HomeScreenState extends State<HomeScreen> {
 
   String _getFormattedDate() {
     final now = DateTime.now();
-    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${weekdays[now.weekday - 1]}, ${months[now.month - 1]} ${now.day}';
   }
 
@@ -185,7 +210,11 @@ class HomeScreenState extends State<HomeScreen> {
         ),
         child: Row(
           children: [
-            const Icon(Icons.cloud_off_rounded, color: AppColors.error, size: 20),
+            const Icon(
+              Icons.cloud_off_rounded,
+              color: AppColors.error,
+              size: 20,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -199,7 +228,11 @@ class HomeScreenState extends State<HomeScreen> {
             ),
             TextButton.icon(
               onPressed: _loadRealStats,
-              icon: const Icon(Icons.refresh_rounded, size: 16, color: AppColors.electricBlue),
+              icon: const Icon(
+                Icons.refresh_rounded,
+                size: 16,
+                color: AppColors.electricBlue,
+              ),
               label: const Text(
                 'Retry',
                 style: TextStyle(
@@ -214,9 +247,15 @@ class HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final registeredVal = _stats != null ? _stats!.registered.toString() : (_isLoading ? '...' : '—');
-    final arrivedVal = _stats != null ? _stats!.arrived.toString() : (_isLoading ? '...' : '—');
-    final pendingVal = _stats != null ? _stats!.pendingArrival.toString() : (_isLoading ? '...' : '—');
+    final registeredVal = _stats != null
+        ? _stats!.registered.toString()
+        : (_isLoading ? '...' : '—');
+    final arrivedVal = _stats != null
+        ? _stats!.arrived.toString()
+        : (_isLoading ? '...' : '—');
+    final pendingVal = _stats != null
+        ? _stats!.pendingArrival.toString()
+        : (_isLoading ? '...' : '—');
 
     return Row(
       children: [
@@ -260,7 +299,8 @@ class HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final displayName = widget.volunteer?.name.isNotEmpty == true
         ? widget.volunteer!.name
-        : (SupabaseService.instance.currentUserEmail?.split('@').first ?? 'Volunteer');
+        : (SupabaseService.instance.currentUserEmail?.split('@').first ??
+              'Volunteer');
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -289,13 +329,16 @@ class HomeScreenState extends State<HomeScreen> {
                   UnifiedSearchBar(
                     placeholder: 'Search participant code, name, phone...',
                     onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const ParticipantSearchScreen(
-                            mode: AttendanceMode.arrival,
-                          ),
-                        ),
-                      ).then((_) => _loadRealStats());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ParticipantSearchScreen(
+                                    mode: AttendanceMode.arrival,
+                                  ),
+                            ),
+                          )
+                          .then((_) => _loadRealStats());
                     },
                   ),
                   const SizedBox(height: 18),
@@ -310,8 +353,12 @@ class HomeScreenState extends State<HomeScreen> {
                       title: _featuredEvent!.name,
                       venue: _featuredEvent!.venue ?? 'Main Campus',
                       date: _featuredEvent!.date ?? 'Today',
-                      time: TimeFormatter.formatTimeOrRange(_featuredEvent!.time).isNotEmpty
-                          ? TimeFormatter.formatTimeOrRange(_featuredEvent!.time)
+                      time:
+                          TimeFormatter.formatTimeOrRange(_featuredEvent!.time)
+                              .isNotEmpty
+                          ? TimeFormatter.formatTimeOrRange(
+                              _featuredEvent!.time,
+                            )
                           : (_featuredEvent!.time ?? 'Active'),
                       onTap: () {
                         EventDetailSheet.show(
@@ -331,6 +378,9 @@ class HomeScreenState extends State<HomeScreen> {
                       time: 'Full Day',
                       onTap: widget.onEventsPressed,
                     ),
+                  const SizedBox(height: 12),
+
+                  const PaymentQrQuickAction(),
                   const SizedBox(height: 18),
 
                   // Unified Primary Action Card (FEST CHECK-IN)
@@ -350,14 +400,16 @@ class HomeScreenState extends State<HomeScreen> {
                     title: 'Recent Arrivals',
                     actionLabel: 'History',
                     onActionTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => HistoryScreen(
-                            initialFilter: 'Arrival',
-                            checkinService: _checkinService,
-                          ),
-                        ),
-                      ).then((_) => _loadRealStats());
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (context) => HistoryScreen(
+                                initialFilter: 'Arrival',
+                                checkinService: _checkinService,
+                              ),
+                            ),
+                          )
+                          .then((_) => _loadRealStats());
                     },
                     emptyMessage: 'No arrivals recorded yet today.',
                     children: _recentArrivals.map((act) {
@@ -367,8 +419,12 @@ class HomeScreenState extends State<HomeScreen> {
                         participantCode: act.participantCode,
                         source: act.source,
                         statusLabel: isArrival ? 'Arrived' : 'Attended',
-                        statusColor: isArrival ? AppColors.success : AppColors.blue,
-                        timeString: TimeFormatter.formatRelativeTime(act.timestamp),
+                        statusColor: isArrival
+                            ? AppColors.success
+                            : AppColors.blue,
+                        timeString: TimeFormatter.formatRelativeTime(
+                          act.timestamp,
+                        ),
                         exactTime: TimeFormatter.formatExactTime(act.timestamp),
                         eventOrGate: act.gateOrVenue,
                         onTap: () => _openParticipantDetails(act),
