@@ -1,5 +1,15 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import QRCode from "npm:qrcode@1.5.4";
+import {
+  SPOT_EMAIL_SUBJECT,
+  buildQrPayload,
+  buildSpotWelcomeEmailHtml,
+  computeEmailRetryDelayMs,
+  isValidEmail,
+} from "../_shared/spot_email.ts";
+
+const MAILER_URL = "https://srishti2-7.vercel.app/api/send_email";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +32,173 @@ function serviceKey(): string | null {
     return Object.values(keys).find((value) => typeof value === "string") ?? null;
   } catch {
     return null;
+  }
+}
+
+async function dispatchSpotConfirmationEmail(params: {
+  admin: ReturnType<typeof createClient>;
+  registrationId: string;
+  participantName: string;
+  participantCode: string;
+  eventName: string;
+  college: string;
+  recipientEmail: string | null;
+}): Promise<"sent" | "failed" | "skipped"> {
+  const {
+    admin,
+    registrationId,
+    participantName,
+    participantCode,
+    eventName,
+    college,
+    recipientEmail,
+  } = params;
+
+  if (!isValidEmail(recipientEmail)) {
+    await admin
+      .from("spot_registration_emails")
+      .update({
+        status: "skipped",
+        last_error: "No valid participant email address provided",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("registration_id", registrationId)
+      .neq("status", "sent");
+    return "skipped";
+  }
+
+  // Atomic lease claim prevents concurrent spot-register + retry-worker duplicates.
+  const workerId = `spot-register-${crypto.randomUUID()}`;
+  const { data: claimedRows, error: claimError } = await admin.rpc(
+    "fn_claim_spot_registration_email",
+    {
+      p_registration_id: registrationId,
+      p_worker_id: workerId,
+      p_lease_seconds: 120,
+    },
+  );
+
+  if (claimError) {
+    console.error("Email claim RPC failed:", claimError.code ?? "error");
+    return "failed";
+  }
+
+  const emailRow = Array.isArray(claimedRows) && claimedRows.length > 0
+    ? claimedRows[0] as { id: string; attempts: number }
+    : null;
+
+  if (!emailRow) {
+    // Already 'sent', 'skipped', actively 'sending', or waiting for backoff retry.
+    const { data: current } = await admin
+      .from("spot_registration_emails")
+      .select("status")
+      .eq("registration_id", registrationId)
+      .maybeSingle();
+    if (current?.status === "sent") return "sent";
+    if (current?.status === "skipped") return "skipped";
+    return "failed";
+  }
+
+  const nextAttempts = Number(emailRow.attempts ?? 1);
+  const mailerSecret = Deno.env.get("SRISHTI_MAILER_SECRET") ?? "";
+  if (!mailerSecret) {
+    const nextRetryAt = new Date(Date.now() + computeEmailRetryDelayMs(nextAttempts)).toISOString();
+    await admin
+      .from("spot_registration_emails")
+      .update({
+        status: "failed",
+        next_retry_at: nextRetryAt,
+        lease_expires_at: null,
+        claimed_by: null,
+        last_error: "SRISHTI_MAILER_SECRET is not configured",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", emailRow.id)
+      .eq("claimed_by", workerId)
+      .neq("status", "sent");
+    return "failed";
+  }
+
+  try {
+    const qrPayload = buildQrPayload(participantCode);
+    const pngBytes = await QRCode.toBuffer(qrPayload, {
+      type: "png",
+      width: 320,
+      margin: 2,
+      errorCorrectionLevel: "M",
+    });
+    const base64Png = btoa(String.fromCharCode(...pngBytes));
+
+    const html = buildSpotWelcomeEmailHtml({
+      participantName,
+      eventName,
+      registrationId,
+      participantCode,
+      college,
+    });
+
+    const res = await fetch(MAILER_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${mailerSecret}`,
+        "X-Mailer-Secret": mailerSecret,
+      },
+      body: JSON.stringify({
+        to: recipientEmail!.trim().toLowerCase(),
+        subject: SPOT_EMAIL_SUBJECT,
+        html,
+        image: base64Png,
+      }),
+    });
+
+    if (!res.ok) {
+      const nextRetryAt = new Date(Date.now() + computeEmailRetryDelayMs(nextAttempts)).toISOString();
+      await admin
+        .from("spot_registration_emails")
+        .update({
+          status: "failed",
+          next_retry_at: nextRetryAt,
+          lease_expires_at: null,
+          claimed_by: null,
+          last_error: `Mailer returned HTTP ${res.status}`,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", emailRow.id)
+        .eq("claimed_by", workerId)
+        .neq("status", "sent");
+      return "failed";
+    }
+
+    await admin
+      .from("spot_registration_emails")
+      .update({
+        status: "sent",
+        sent_at: new Date().toISOString(),
+        lease_expires_at: null,
+        claimed_by: null,
+        last_error: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", emailRow.id)
+      .eq("claimed_by", workerId);
+    return "sent";
+  } catch (err) {
+    const nextRetryAt = new Date(Date.now() + computeEmailRetryDelayMs(nextAttempts)).toISOString();
+    await admin
+      .from("spot_registration_emails")
+      .update({
+        status: "failed",
+        next_retry_at: nextRetryAt,
+        lease_expires_at: null,
+        claimed_by: null,
+        last_error: err instanceof Error ? err.message.slice(0, 240) : "Email dispatch failed",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", emailRow.id)
+      .eq("claimed_by", workerId)
+      .neq("status", "sent");
+    return "failed";
   }
 }
 
@@ -112,6 +289,42 @@ serve(async (req: Request) => {
     if (/^(22|P0002)/.test(error.code ?? "")) return json({ success: false, error: message.split(":").slice(1).join(":").trim() || "Invalid registration details" }, 400);
     console.error("Spot registration RPC failed:", error.code, message);
     return json({ success: false, error: "Registration could not be completed" }, 500);
+  }
+
+  // Non-blocking, idempotent confirmation email dispatch with inline CID QR pass.
+  // Any email failure NEVER rolls back registration or automatic gate arrival.
+  let emailStatus: "sent" | "failed" | "skipped" = "skipped";
+  const resultObj = data && typeof data === "object" ? data as Record<string, unknown> : null;
+  const resultData = resultObj?.data && typeof resultObj.data === "object"
+    ? resultObj.data as Record<string, unknown>
+    : null;
+
+  if (resultObj?.success === true && resultData) {
+    const registrationId = typeof resultData.registration_id === "string"
+      ? resultData.registration_id
+      : "";
+    const participantCode = typeof resultData.participant_code === "string"
+      ? resultData.participant_code
+      : "";
+    const eventName = typeof resultData.event_name === "string"
+      ? resultData.event_name
+      : "SRISHTI 2.7 Event";
+    const recipientEmail = typeof resultData.recipient_email === "string"
+      ? resultData.recipient_email
+      : (typeof person.email === "string" ? person.email.trim().toLowerCase() : null);
+
+    if (registrationId && participantCode) {
+      emailStatus = await dispatchSpotConfirmationEmail({
+        admin,
+        registrationId,
+        participantName: (person.name as string).trim(),
+        participantCode,
+        eventName,
+        college: (person.college as string).trim(),
+        recipientEmail,
+      });
+    }
+    resultData.email_status = emailStatus;
   }
 
   return json(data);

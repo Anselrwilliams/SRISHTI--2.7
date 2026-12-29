@@ -43,25 +43,40 @@ class SpotRegistrationDraft {
   /// Total count of participants registered under this ticket: Leader (1) + Members.
   int get totalMembersCount => 1 + teamMembers.length;
 
-  /// Determines registration fee dynamically based on event fee configuration.
-  /// If the event provides a registration fee, uses it. Default fallback is ₹100 per member or base ₹150.
+  /// Determines registration fee dynamically based on official app-side event
+  /// pricing or event fee configuration.
   double get effectiveAmount {
     if (amount > 0) return amount;
-    if (selectedEvent != null && selectedEvent!.registrationFee != null && selectedEvent!.registrationFee! > 0) {
-      return selectedEvent!.registrationFee!;
+    final eventFee = selectedEvent?.effectiveRegistrationFee;
+    if (eventFee != null && eventFee > 0) {
+      return eventFee;
     }
-    // Dynamic default: ₹150 for individual, or ₹100 per member for team
+    // Fallback for unmapped events: ₹150 for individual, or ₹100 per member for team
     return isTeamRegistration ? (100.0 * totalMembersCount) : 150.0;
   }
 
+  static const String officialUpiId = 'abhiramcs2007@okicici';
+  static const String officialPayeeName = 'Abhiram C S';
+
   /// UPI Deep-link / QR payload string for Indian UPI payment apps.
   String get upiPaymentUrl {
-    final amt = effectiveAmount.toStringAsFixed(0);
-    final eventName = Uri.encodeComponent(selectedEvent?.name ?? 'Event');
-    final pName = Uri.encodeComponent(fullName.isNotEmpty ? fullName : 'Participant');
-    final note = Uri.encodeComponent('SRISHTI Spot Reg - $eventName - $pName');
+    final amt = effectiveAmount.toStringAsFixed(2);
+    final eventName = (selectedEvent?.name ?? 'Event').trim();
+    final description = eventName.isNotEmpty
+        ? '$eventName Registration'
+        : 'SRISHTI Spot Registration';
 
-    return 'upi://pay?pa=srishti2026@upi&pn=SRISHTI%202.7&am=$amt&cu=INR&tn=$note';
+    return Uri(
+      scheme: 'upi',
+      host: 'pay',
+      queryParameters: {
+        'pa': officialUpiId,
+        'pn': officialPayeeName,
+        'am': amt,
+        'cu': 'INR',
+        'tn': description,
+      },
+    ).toString();
   }
 
   SpotRegistrationDraft copyWith({

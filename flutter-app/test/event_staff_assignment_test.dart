@@ -208,7 +208,8 @@ void main() {
       expect(result, hasLength(1));
       final model = EventModel.fromMap(result.first);
       expect(model.name, 'TRACEBOT');
-      expect(model.registrationFee, 300.0);
+      expect(model.registrationFee, 250.0);
+      expect(model.effectiveRegistrationFee, 250.0);
       expect(model.formattedPrizePool, '₹15000');
     });
   });

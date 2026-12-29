@@ -4,7 +4,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:srishti_volunteer/features/auth/models/volunteer_model.dart';
 import 'package:srishti_volunteer/features/checkin/services/checkin_service.dart';
 import 'package:srishti_volunteer/features/events/models/event_model.dart';
-import 'package:srishti_volunteer/features/qr/screens/payment_qr_screen.dart';
 import 'package:srishti_volunteer/features/history/models/activity_item.dart';
 import 'package:srishti_volunteer/features/participants/services/participant_service.dart';
 import 'package:srishti_volunteer/features/registration/models/spot_registration_draft.dart';
@@ -335,14 +334,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Exact Payment QR image asset must be rendered
-        final imageFinder = find.byType(Image);
-        expect(imageFinder, findsOneWidget);
-        final imageWidget = tester.widget<Image>(imageFinder);
-        expect(
-          imageWidget.image,
-          const AssetImage(PaymentQrScreen.qrAssetPath),
-        );
+        // Dynamic UPI QR code must be rendered with event-specific amount
+        expect(find.byType(QrImageView), findsOneWidget);
+        expect(find.byKey(ValueKey(draft.upiPaymentUrl)), findsOneWidget);
         expect(find.text('PAYMENT QR'), findsOneWidget);
         expect(find.text('Pending'), findsOneWidget);
         expect(find.text('Verify Payment Received'), findsOneWidget);
@@ -898,6 +892,322 @@ void main() {
       expect(paymentMap['method'], 'upi');
       expect(paymentMap['amount'], 150.0);
     });
+
+    test('20. Official SRISHTI 2.7 app-side prices override legacy/zero DB fees consistently', () {
+      final cases = <({EventModel event, double expected})>[
+        (
+          event: const EventModel(
+            id: 'e1',
+            eventCode: 'SRI27-CODE',
+            name: 'Codex',
+            category: 'Coding',
+            registrationType: 'team',
+            maxTeamSize: 2,
+            registrationFee: 0.0,
+          ),
+          expected: 150.0,
+        ),
+        (
+          event: const EventModel(
+            id: 'e2',
+            eventCode: 'SRI27-RELAY',
+            name: 'Coderush',
+            category: 'Coding',
+            registrationType: 'team',
+            maxTeamSize: 2,
+            registrationFee: 0.0,
+          ),
+          expected: 150.0,
+        ),
+        (
+          event: const EventModel(
+            id: 'e3',
+            eventCode: 'SRI27-QUIZ',
+            name: 'Inquizituve',
+            category: 'TECHNICAL',
+            registrationType: 'individual',
+            maxTeamSize: 1,
+            registrationFee: 0.0,
+          ),
+          expected: 100.0,
+        ),
+        (
+          event: const EventModel(
+            id: 'e4',
+            eventCode: 'SRI27-HUNT',
+            name: 'Hiest & Seek',
+            category: 'FUN',
+            registrationType: 'team',
+            maxTeamSize: 4,
+            registrationFee: 350.0,
+          ),
+          expected: 250.0,
+        ),
+        (
+          event: const EventModel(
+            id: 'e5',
+            eventCode: 'SRI17-TRACE',
+            name: 'Tracebot',
+            category: 'Robotics',
+            registrationType: 'team',
+            maxTeamSize: 4,
+            registrationFee: 300.0,
+          ),
+          expected: 250.0,
+        ),
+      ];
+
+      for (final c in cases) {
+        expect(
+          c.event.effectiveRegistrationFee,
+          c.expected,
+          reason: c.event.name,
+        );
+        final draft = SpotRegistrationDraft(
+          fullName: 'Lead',
+          phone: '9876543210',
+          college: 'STC',
+          selectedEvent: c.event,
+        );
+        expect(draft.effectiveAmount, c.expected, reason: c.event.name);
+      }
+    });
+
+    testWidgets(
+      '21. SpotPaymentScreen displays updated ₹250 fee for Tracebot',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const tracebot = EventModel(
+          id: 'e5',
+          eventCode: 'SRI17-TRACE',
+          name: 'Tracebot',
+          category: 'Robotics',
+          registrationType: 'team',
+          maxTeamSize: 4,
+          registrationFee: 300.0,
+        );
+        final draft = SpotRegistrationDraft(
+          fullName: 'Team Lead',
+          phone: '9876543210',
+          college: 'STC',
+          selectedEvent: tracebot,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotPaymentScreen(
+              volunteer: const VolunteerModel(
+                id: 'v1',
+                name: 'Reg',
+                username: 'srishti_registration',
+                role: 'registration',
+              ),
+              draft: draft,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('₹250'), findsWidgets);
+      },
+    );
+
+    test('22. Dynamic UPI URIs for all 5 events preserve payee details and exact amounts', () {
+      final cases =
+          <({EventModel event, String expectedAm, String expectedTn})>[
+            (
+              event: const EventModel(
+                id: 'e1',
+                eventCode: 'SRI27-CODE',
+                name: 'Codex',
+                category: 'Coding',
+              ),
+              expectedAm: '150.00',
+              expectedTn: 'Codex Registration',
+            ),
+            (
+              event: const EventModel(
+                id: 'e2',
+                eventCode: 'SRI27-RELAY',
+                name: 'Coderush',
+                category: 'Coding',
+              ),
+              expectedAm: '150.00',
+              expectedTn: 'Coderush Registration',
+            ),
+            (
+              event: const EventModel(
+                id: 'e3',
+                eventCode: 'SRI27-QUIZ',
+                name: 'Inquizituve',
+                category: 'TECHNICAL',
+              ),
+              expectedAm: '100.00',
+              expectedTn: 'Inquizituve Registration',
+            ),
+            (
+              event: const EventModel(
+                id: 'e4',
+                eventCode: 'SRI27-HUNT',
+                name: 'Hiest & Seek',
+                category: 'FUN',
+              ),
+              expectedAm: '250.00',
+              expectedTn: 'Hiest & Seek Registration',
+            ),
+            (
+              event: const EventModel(
+                id: 'e5',
+                eventCode: 'SRI17-TRACE',
+                name: 'Tracebot',
+                category: 'Robotics',
+              ),
+              expectedAm: '250.00',
+              expectedTn: 'Tracebot Registration',
+            ),
+          ];
+
+      for (final c in cases) {
+        final draft = SpotRegistrationDraft(
+          fullName: 'Participant',
+          phone: '9876543210',
+          college: 'STC',
+          selectedEvent: c.event,
+        );
+        final uri = Uri.parse(draft.upiPaymentUrl);
+        expect(uri.scheme, 'upi');
+        expect(uri.host, 'pay');
+        expect(uri.queryParameters['pa'], 'abhiramcs2007@okicici');
+        expect(uri.queryParameters['pn'], 'Abhiram C S');
+        expect(uri.queryParameters['am'], c.expectedAm);
+        expect(uri.queryParameters['cu'], 'INR');
+        expect(uri.queryParameters['tn'], c.expectedTn);
+      }
+    });
+
+    testWidgets(
+      '23. SpotPaymentScreen renders dynamic QR, regenerates on event change, and does not auto-verify',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const volunteer = VolunteerModel(
+          id: 'v1',
+          name: 'Reg',
+          username: 'srishti_registration',
+          role: 'registration',
+        );
+        const codex = EventModel(
+          id: 'e1',
+          eventCode: 'SRI27-CODE',
+          name: 'Codex',
+          category: 'Coding',
+        );
+        const inquiz = EventModel(
+          id: 'e3',
+          eventCode: 'SRI27-QUIZ',
+          name: 'Inquizituve',
+          category: 'TECHNICAL',
+        );
+
+        final codexDraft = SpotRegistrationDraft(
+          fullName: 'Participant',
+          phone: '9876543210',
+          college: 'STC',
+          selectedEvent: codex,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotPaymentScreen(volunteer: volunteer, draft: codexDraft),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(QrImageView), findsOneWidget);
+        expect(find.byKey(ValueKey(codexDraft.upiPaymentUrl)), findsOneWidget);
+        expect(find.text('₹150'), findsWidgets);
+        expect(find.text('Pending'), findsOneWidget);
+        expect(find.text('Verified'), findsNothing);
+
+        final inquizDraft = SpotRegistrationDraft(
+          fullName: 'Participant',
+          phone: '9876543210',
+          college: 'STC',
+          selectedEvent: inquiz,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SpotPaymentScreen(volunteer: volunteer, draft: inquizDraft),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(ValueKey(inquizDraft.upiPaymentUrl)), findsOneWidget);
+        expect(find.byKey(ValueKey(codexDraft.upiPaymentUrl)), findsNothing);
+        expect(find.text('₹100'), findsWidgets);
+        expect(find.text('Pending'), findsOneWidget);
+      },
+    );
+
+    test(
+      '24. spot-register payload amount matches dynamic UPI QR amount',
+      () async {
+        Map<String, dynamic>? capturedPayload;
+        final service = _MockEdgeFunctionService((payload) async {
+          capturedPayload = payload;
+          return FunctionResponse(
+            status: 200,
+            data: {
+              'success': true,
+              'data': {
+                'participant_id': 'part-1',
+                'participant_code': 'SRI27-1001',
+                'registration_id': 'reg-1',
+                'status': 'registered',
+                'payment_status': 'verified',
+              },
+            },
+          );
+        });
+
+        const hunt = EventModel(
+          id: 'e4',
+          eventCode: 'SRI27-HUNT',
+          name: 'Hiest & Seek',
+          category: 'FUN',
+          registrationType: 'team',
+          maxTeamSize: 4,
+        );
+        final draft = SpotRegistrationDraft(
+          fullName: 'Leader',
+          phone: '9876543210',
+          email: 'lead@fest.com',
+          college: 'STC',
+          selectedEvent: hunt,
+          isPaymentVerified: true,
+          transactionRef: 'UPI-123456',
+        );
+
+        final result = await service.createSpotRegistration(
+          draft: draft,
+          volunteerId: 'v1',
+        );
+        expect(result.isSuccess, isTrue);
+        expect(capturedPayload, isNotNull);
+        final payment = capturedPayload!['payment'] as Map<String, dynamic>;
+        expect(payment['amount'], 250.0);
+        final uri = Uri.parse(draft.upiPaymentUrl);
+        expect(double.parse(uri.queryParameters['am']!), payment['amount']);
+      },
+    );
   });
 }
 

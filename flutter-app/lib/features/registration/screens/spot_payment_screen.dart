@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/unified/unified_design_system.dart';
 import '../../auth/models/volunteer_model.dart';
 import '../../events/models/event_model.dart';
-import '../../qr/screens/payment_qr_screen.dart';
 import '../models/spot_registration_draft.dart';
 import '../services/spot_registration_service.dart';
 import 'spot_confirmation_screen.dart';
@@ -36,6 +36,16 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
   void initState() {
     super.initState();
     _draft = widget.draft;
+  }
+
+  @override
+  void didUpdateWidget(covariant SpotPaymentScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.draft.upiPaymentUrl != oldWidget.draft.upiPaymentUrl ||
+        widget.draft.effectiveAmount != oldWidget.draft.effectiveAmount ||
+        widget.draft.selectedEvent?.id != oldWidget.draft.selectedEvent?.id) {
+      _draft = widget.draft;
+    }
   }
 
   @override
@@ -391,7 +401,8 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Scan to pay ₹${feeAmount.toStringAsFixed(0)} via any UPI App',
+            'Scan to pay ₹${feeAmount.toStringAsFixed(0)} for ${_draft.selectedEvent?.name ?? 'Event'} via any UPI App',
+            textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 12,
               color: AppColors.textSecondary,
@@ -399,7 +410,7 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Render UPI QR Code
+          // Render Dynamic UPI QR Code
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -414,14 +425,14 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
                 ),
               ],
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.asset(
-                PaymentQrScreen.qrAssetPath,
-                width: 220,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-              ),
+            child: QrImageView(
+              key: ValueKey(_draft.upiPaymentUrl),
+              data: _draft.upiPaymentUrl,
+              version: QrVersions.auto,
+              size: 220,
+              backgroundColor: Colors.white,
+              errorCorrectionLevel: QrErrorCorrectLevel.M,
+              gapless: false,
             ),
           ),
 

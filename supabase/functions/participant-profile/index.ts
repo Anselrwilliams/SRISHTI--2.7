@@ -49,12 +49,16 @@ async function hashOtp(email: string, code: string): Promise<string> {
 }
 
 async function dispatchEmail(to: string, subject: string, html: string, image?: string): Promise<{ ok: boolean; status: number; error?: string }> {
-  const secret = getMailerSecret();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (secret) {
-    headers["Authorization"] = `Bearer ${secret}`;
-    headers["X-Mailer-Secret"] = secret;
+  const secret = getMailerSecret().trim();
+  if (!secret) {
+    console.error("Mailer authentication secret is not configured.");
+    return { ok: false, status: 503, error: "Mailer authentication is not configured" };
   }
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Authorization": `Bearer ${secret}`,
+    "X-Mailer-Secret": secret,
+  };
   try {
     const res = await fetch("https://srishti2-7.vercel.app/api/send_email", {
       method: "POST",

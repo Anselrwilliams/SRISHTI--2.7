@@ -646,9 +646,9 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
   }
 
   Widget _buildSelectedEventInfoCard(EventModel event) {
-    final feeText = event.registrationFee != null && event.registrationFee! > 0
-        ? '₹${event.registrationFee!.toStringAsFixed(0)}'
-        : '₹150';
+    final resolvedFee = event.effectiveRegistrationFee ??
+        (event.isTeamEvent ? (100.0 * event.effectiveMaxTeamSize) : 150.0);
+    final feeText = '₹${resolvedFee.toStringAsFixed(0)}';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -921,9 +921,8 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
   Widget _buildContinueButton() {
     final event = _selectedEvent;
     final totalMembers = 1 + _memberControllers.length;
-    final amount = event?.registrationFee != null && event!.registrationFee! > 0
-        ? event.registrationFee!
-        : (event?.isTeamEvent == true ? (100.0 * totalMembers) : 150.0);
+    final amount = event?.effectiveRegistrationFee ??
+        (event?.isTeamEvent == true ? (100.0 * totalMembers) : 150.0);
 
     return Container(
       decoration: BoxDecoration(

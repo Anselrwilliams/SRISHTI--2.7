@@ -61,6 +61,52 @@ class EventModel {
 
   bool get isCancelled => status.trim().toLowerCase() == 'cancelled';
 
+  /// Official SRISHTI 2.7 application-side event registration prices (INR).
+  static double? officialFeeForEvent({
+    required String eventCode,
+    required String eventName,
+  }) {
+    final code = eventCode.trim().toUpperCase();
+    final name = eventName.trim().toLowerCase();
+
+    if (code == 'SRI27-CODE' || name.contains('codex')) {
+      return 150.0;
+    }
+    if (code == 'SRI27-RELAY' ||
+        name.contains('coderush') ||
+        name.contains('relay coding')) {
+      return 150.0;
+    }
+    if (code == 'SRI27-QUIZ' ||
+        name.contains('inquizituve') ||
+        name.contains('inquizitive')) {
+      return 100.0;
+    }
+    if (code == 'SRI27-HUNT' ||
+        name.contains('hiest') ||
+        name.contains('heist')) {
+      return 250.0;
+    }
+    if (code == 'SRI17-TRACE' ||
+        code == 'SRI27-TRACEBOT' ||
+        name.contains('tracebot')) {
+      return 250.0;
+    }
+    return null;
+  }
+
+  /// Authoritative application-side registration fee:
+  /// prefers the official SRISHTI event price, otherwise falls back to the
+  /// positive database `registrationFee`.
+  double? get effectiveRegistrationFee {
+    final official = officialFeeForEvent(eventCode: eventCode, eventName: name);
+    if (official != null) return official;
+    if (registrationFee != null && registrationFee! > 0) {
+      return registrationFee;
+    }
+    return null;
+  }
+
   String get formattedPrizePool {
     final trimmed = prizePool.trim();
     if (trimmed.isEmpty) return 'Prize Pool Updating';
@@ -94,14 +140,21 @@ class EventModel {
     final parsedMaxTeam = int.tryParse(map['max_team_size']?.toString() ?? '') ??
         int.tryParse(map['team_size']?.toString() ?? '');
 
+    final eventName = map['name']?.toString() ?? 'Event';
+    final eventCode = map['event_code']?.toString() ?? '';
     final parsedFee = double.tryParse(map['registration_fee']?.toString() ?? '') ??
         double.tryParse(map['fee']?.toString() ?? '') ??
         double.tryParse(map['amount']?.toString() ?? '');
+    final effectiveFee = officialFeeForEvent(
+          eventCode: eventCode,
+          eventName: eventName,
+        ) ??
+        parsedFee;
 
     return EventModel(
       id: map['id']?.toString() ?? '',
-      eventCode: map['event_code']?.toString() ?? '',
-      name: map['name']?.toString() ?? 'Event',
+      eventCode: eventCode,
+      name: eventName,
       category: map['category']?.toString() ?? 'General',
       venue: map['venue']?.toString() ?? 'Main Campus',
       date: map['date']?.toString() ?? map['event_date']?.toString() ?? '2027-01-08',
@@ -114,7 +167,7 @@ class EventModel {
       status: map['status']?.toString() ?? 'Upcoming',
       registrationType: rawRegType,
       maxTeamSize: parsedMaxTeam,
-      registrationFee: parsedFee,
+      registrationFee: effectiveFee,
       isSpotRegistrationEnabled: map['is_spot_registration_enabled'] != false,
       prizePool: map['prize_pool']?.toString() ?? 'Prize Pool Updating',
       bannerUrl: map['banner_url']?.toString(),
