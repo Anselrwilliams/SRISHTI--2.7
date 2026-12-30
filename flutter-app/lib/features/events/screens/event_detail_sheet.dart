@@ -126,10 +126,18 @@ class EventDetailSheet extends StatelessWidget {
                 const Divider(height: 16),
                 _buildInfoRow(
                   'Scheduled Time',
-                  TimeFormatter.formatTimeOrRange(event.time).isNotEmpty
-                      ? TimeFormatter.formatTimeOrRange(event.time)
-                      : (event.time ?? '10:00 AM'),
+                  TimeFormatter.formatTimeRange(
+                    event.startTime,
+                    event.endTime,
+                    fallback: TimeFormatter.formatTimeOrRange(event.time).isNotEmpty
+                        ? TimeFormatter.formatTimeOrRange(event.time)
+                        : (event.time ?? 'TBA'),
+                  ),
                 ),
+                if (event.effectiveCoordinators != null) ...[
+                  const Divider(height: 16),
+                  _buildInfoRow('Coordinators', event.effectiveCoordinators!),
+                ],
                 const Divider(height: 16),
                 _buildInfoRow('Registered Count', '${event.registrationCount} Participants'),
                 const Divider(height: 16),

@@ -7,6 +7,7 @@ import 'package:srishti_volunteer/features/events/models/event_model.dart';
 import 'package:srishti_volunteer/features/history/models/activity_item.dart';
 import 'package:srishti_volunteer/features/participants/services/participant_service.dart';
 import 'package:srishti_volunteer/features/registration/models/spot_registration_draft.dart';
+import 'package:srishti_volunteer/features/registration/models/team_member_model.dart';
 import 'package:srishti_volunteer/features/registration/models/spot_registration_result.dart';
 import 'package:srishti_volunteer/features/registration/screens/registration_dashboard_screen.dart';
 import 'package:srishti_volunteer/features/registration/screens/spot_confirmation_screen.dart';
@@ -251,7 +252,7 @@ void main() {
     testWidgets(
       '6. Team event allows adding and removing team members up to max limit',
       (tester) async {
-        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.physicalSize = const Size(800, 2400);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -1184,7 +1185,8 @@ void main() {
           name: 'Hiest & Seek',
           category: 'FUN',
           registrationType: 'team',
-          maxTeamSize: 4,
+          minTeamSize: 5,
+          maxTeamSize: 5,
         );
         final draft = SpotRegistrationDraft(
           fullName: 'Leader',
@@ -1192,6 +1194,12 @@ void main() {
           email: 'lead@fest.com',
           college: 'STC',
           selectedEvent: hunt,
+          teamMembers: const [
+            TeamMemberModel(name: 'M2', phone: '9876543211', college: 'STC'),
+            TeamMemberModel(name: 'M3', phone: '9876543212', college: 'GEC'),
+            TeamMemberModel(name: 'M4', phone: '9876543213', college: 'STC'),
+            TeamMemberModel(name: 'M5', phone: '9876543214', college: 'NIT'),
+          ],
           isPaymentVerified: true,
           transactionRef: 'UPI-123456',
         );

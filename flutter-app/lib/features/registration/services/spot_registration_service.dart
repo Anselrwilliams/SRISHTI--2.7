@@ -95,21 +95,33 @@ class SpotRegistrationService {
       );
     }
 
-    // 3. Validate Team Rules
-    if (event.supportsTeam) {
-      final max = event.effectiveMaxTeamSize;
-      if (draft.totalMembersCount > max) {
+    // 3. Validate Team Rules (Min & Max + per-member college)
+    final min = event.effectiveMinTeamSize;
+    final max = event.effectiveMaxTeamSize;
+    if (draft.totalMembersCount < min) {
+      return SpotRegistrationResult.failure(
+        message: min == max
+            ? '${event.name} requires exactly $max participants (including leader).'
+            : '${event.name} requires at least $min participants (including leader).',
+      );
+    }
+    if (draft.totalMembersCount > max) {
+      return SpotRegistrationResult.failure(
+        message: 'Team size exceeds the maximum allowed limit of $max for ${event.name}.',
+      );
+    }
+    for (int i = 0; i < draft.teamMembers.length; i++) {
+      final member = draft.teamMembers[i];
+      if (!member.isValid) {
         return SpotRegistrationResult.failure(
-          message: 'Team size exceeds the maximum allowed limit of $max for ${event.name}.',
+          message: 'Please provide valid details for Team Member ${i + 2}.',
         );
       }
-      for (int i = 0; i < draft.teamMembers.length; i++) {
-        final member = draft.teamMembers[i];
-        if (!member.isValid) {
-          return SpotRegistrationResult.failure(
-            message: 'Please provide valid details for Team Member ${i + 2}.',
-          );
-        }
+      final memberCollege = member.college?.trim() ?? '';
+      if (memberCollege.isEmpty) {
+        return SpotRegistrationResult.failure(
+          message: 'Please provide a college name for Team Member ${i + 2}.',
+        );
       }
     }
 
@@ -121,7 +133,10 @@ class SpotRegistrationService {
       );
     }
 
-    // 5. Construct Edge Function Payload
+    // 5. Construct Edge Function Payload (actual college only; no checkbox flag)
+    final paymentMethod = 'upi';
+    final selectedUpiId =
+        paymentMethod == 'upi' ? draft.selectedUpiAccount.upiId : null;
     final payload = {
       'event_id': event.id,
       'participant': {
@@ -136,16 +151,19 @@ class SpotRegistrationService {
           .map((m) => {
                 'name': m.name.trim(),
                 'phone': m.phone.trim(),
-                'college': m.college?.trim() ?? draft.college.trim(),
+                'college': m.college!.trim(),
+                if (m.email != null && m.email!.trim().isNotEmpty)
+                  'email': m.email!.trim(),
               })
           .toList(),
       'payment': {
         'amount': draft.effectiveAmount,
-        'method': 'upi', // Default spot flow verification
+        'method': paymentMethod,
         'reference': (draft.transactionRef != null && draft.transactionRef!.trim().isNotEmpty)
             ? draft.transactionRef!.trim()
             : 'UPI-VERIFIED',
         'verified': draft.isPaymentVerified,
+        'upi_id': ?selectedUpiId,
       },
     };
 

@@ -368,7 +368,34 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
     );
   }
 
+  void _selectUpiAccount(SpotUpiAccount account) {
+    if (_draft.selectedUpiAccount.upiId == account.upiId) return;
+    final wasVerified = _draft.isPaymentVerified;
+    setState(() {
+      if (wasVerified) {
+        _refController.clear();
+      }
+      _draft = _draft.copyWith(
+        selectedUpiId: account.upiId,
+        isPaymentVerified: false,
+        clearTransactionRef: wasVerified,
+        clearVerifiedAt: wasVerified,
+      );
+    });
+    if (wasVerified) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'UPI account switched to ${account.payeeName}. Please verify payment again.',
+          ),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+    }
+  }
+
   Widget _buildUpiQrCard(double feeAmount) {
+    final selectedAccount = _draft.selectedUpiAccount;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -408,7 +435,101 @@ class _SpotPaymentScreenState extends State<SpotPaymentScreen> {
               color: AppColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+
+          // Manual UPI account selector (3 approved destinations)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: const Text(
+              'Select UPI Payment Account',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final account in SpotRegistrationDraft.approvedUpiAccounts) ...[
+            Builder(builder: (context) {
+              final isSelected = account.upiId == selectedAccount.upiId;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: InkWell(
+                  key: ValueKey('upi_account_${account.upiId}'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _selectUpiAccount(account),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.blue.withAlpha(20)
+                          : AppColors.backgroundSecondary.withAlpha(120),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected ? AppColors.blue : AppColors.borderLight,
+                        width: isSelected ? 1.6 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isSelected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 18,
+                          color: isSelected ? AppColors.blue : AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                account.payeeName,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: isSelected ? AppColors.blue : AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                account.upiId,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.backgroundSecondary.withAlpha(140),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.borderLight),
+            ),
+            child: Text(
+              'Paying to: ${selectedAccount.payeeName} (${selectedAccount.upiId})',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
 
           // Render Dynamic UPI QR Code
           Container(

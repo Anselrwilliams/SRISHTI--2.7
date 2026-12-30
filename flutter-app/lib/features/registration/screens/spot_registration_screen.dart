@@ -51,18 +51,21 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
   EventModel? _selectedEvent;
   bool _isLoadingEvents = true;
 
-  // Team Members state
+  // Team Members state (independent same-college checkbox per additional member)
   final List<Map<String, TextEditingController>> _memberControllers = [];
+  final List<bool> _sameCollegeFlags = [];
 
   @override
   void initState() {
     super.initState();
     _service = widget.spotRegistrationService ?? SpotRegistrationService();
+    _collegeController.addListener(_syncLeaderCollegeToCheckedMembers);
     _loadEvents();
   }
 
   @override
   void dispose() {
+    _collegeController.removeListener(_syncLeaderCollegeToCheckedMembers);
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -73,6 +76,18 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
       }
     }
     super.dispose();
+  }
+
+  void _syncLeaderCollegeToCheckedMembers() {
+    final leaderCollege = _collegeController.text;
+    for (int i = 0; i < _memberControllers.length; i++) {
+      if (i < _sameCollegeFlags.length && _sameCollegeFlags[i]) {
+        final ctrl = _memberControllers[i]['college']!;
+        if (ctrl.text != leaderCollege) {
+          ctrl.text = leaderCollege;
+        }
+      }
+    }
   }
 
   Future<void> _loadEvents() async {
@@ -134,6 +149,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
     }
 
     setState(() {
+      _sameCollegeFlags.add(true);
       _memberControllers.add({
         'name': TextEditingController(),
         'phone': TextEditingController(),
@@ -147,6 +163,9 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
     if (index >= 0 && index < _memberControllers.length) {
       setState(() {
         final removed = _memberControllers.removeAt(index);
+        if (index < _sameCollegeFlags.length) {
+          _sameCollegeFlags.removeAt(index);
+        }
         for (final ctrl in removed.values) {
           ctrl.dispose();
         }
@@ -161,6 +180,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
       }
     }
     _memberControllers.clear();
+    _sameCollegeFlags.clear();
   }
 
   void _handleContinue() {
@@ -184,10 +204,45 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
       return;
     }
 
-    // Assemble team members
+    // Enforce authoritative min & max team size before continuing to payment
+    final event = _selectedEvent!;
+    final totalMembers = 1 + _memberControllers.length;
+    final minAllowed = event.effectiveMinTeamSize;
+    final maxAllowed = event.effectiveMaxTeamSize;
+    if (totalMembers < minAllowed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            event.isFixedTeamSize
+                ? '${event.name} requires exactly $maxAllowed participants (including Team Leader).'
+                : '${event.name} requires at least $minAllowed participants (including Team Leader).',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+    if (totalMembers > maxAllowed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${event.name} allows at most $maxAllowed participants (including Team Leader).',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    // Assemble team members (actual trimmed college only; never checkbox state)
     final List<TeamMemberModel> teamMembers = [];
-    if (_selectedEvent!.supportsTeam) {
-      for (final ctrlMap in _memberControllers) {
+    if (event.supportsTeam) {
+      for (int i = 0; i < _memberControllers.length; i++) {
+        final ctrlMap = _memberControllers[i];
+        final isSame = i < _sameCollegeFlags.length && _sameCollegeFlags[i];
+        final resolvedCollege = isSame
+            ? _collegeController.text.trim()
+            : ctrlMap['college']!.text.trim();
         teamMembers.add(
           TeamMemberModel(
             name: ctrlMap['name']!.text.trim(),
@@ -195,9 +250,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
             email: ctrlMap['email']!.text.trim().isNotEmpty
                 ? ctrlMap['email']!.text.trim()
                 : null,
-            college: ctrlMap['college']!.text.trim().isNotEmpty
-                ? ctrlMap['college']!.text.trim()
-                : _collegeController.text.trim(),
+            college: resolvedCollege,
           ),
         );
       }
@@ -627,11 +680,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
         ),
       ),
       items: _availableEvents.map((ev) {
-        final typeLabel = ev.isBothEvent
-            ? 'Solo / Team (Max ${ev.effectiveMaxTeamSize})'
-            : ev.isTeamEvent
-                ? 'Team (Max ${ev.effectiveMaxTeamSize})'
-                : 'Individual';
+        final typeLabel = ev.teamSizeLabel;
         return DropdownMenuItem<EventModel>(
           value: ev,
           child: Text(
@@ -672,13 +721,11 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  event.isTeamEvent
-                      ? 'TEAM EVENT (MAX ${event.effectiveMaxTeamSize})'
-                      : 'INDIVIDUAL EVENT',
+                  event.teamSizeLabel.toUpperCase(),
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
-                    color: event.isTeamEvent ? AppColors.purple : AppColors.blue,
+                    color: event.supportsTeam ? AppColors.purple : AppColors.blue,
                   ),
                 ),
               ),
@@ -760,7 +807,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
                         ),
                       ),
                       Text(
-                        '${1 + _memberControllers.length} of ${event.effectiveMaxTeamSize} Members',
+                        '${1 + _memberControllers.length} of ${event.effectiveMaxTeamSize} Members (${event.teamSizeLabel})',
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
@@ -837,6 +884,8 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
 
   Widget _buildMemberFormCard(int index) {
     final controllers = _memberControllers[index];
+    final isSameCollege =
+        index < _sameCollegeFlags.length ? _sameCollegeFlags[index] : true;
     final memberNum = index + 2; // Member 1 is Team Leader
 
     return Container(
@@ -884,7 +933,7 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
               ),
             ),
             validator: (val) {
-              if (_selectedEvent?.isTeamEvent == true && (val == null || val.trim().isEmpty)) {
+              if (_selectedEvent?.supportsTeam == true && (val == null || val.trim().isEmpty)) {
                 return 'Member name is required';
               }
               return null;
@@ -907,8 +956,70 @@ class _SpotRegistrationScreenState extends State<SpotRegistrationScreen> {
               ),
             ),
             validator: (val) {
-              if (_selectedEvent?.isTeamEvent == true && (val == null || val.trim().isEmpty)) {
+              if (_selectedEvent?.supportsTeam == true && (val == null || val.trim().isEmpty)) {
                 return 'Phone is required';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 6),
+          Material(
+            type: MaterialType.transparency,
+            child: CheckboxListTile(
+              key: ValueKey('same_college_checkbox_$index'),
+              value: isSameCollege,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: AppColors.purple,
+              title: const Text(
+                'Same college as team leader',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              onChanged: (checked) {
+                final nextVal = checked ?? false;
+                setState(() {
+                  while (_sameCollegeFlags.length <= index) {
+                    _sameCollegeFlags.add(true);
+                  }
+                  _sameCollegeFlags[index] = nextVal;
+                  if (nextVal) {
+                    controllers['college']!.text = _collegeController.text;
+                  }
+                });
+              },
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextFormField(
+            key: ValueKey('member_college_field_$index'),
+            controller: controllers['college'],
+            enabled: !isSameCollege,
+            readOnly: isSameCollege,
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            decoration: InputDecoration(
+              labelText: 'College / Institution *',
+              hintText: 'e.g. St. Thomas College',
+              isDense: true,
+              filled: true,
+              fillColor: isSameCollege
+                  ? AppColors.backgroundSecondary.withAlpha(180)
+                  : AppColors.surface,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+            ),
+            validator: (val) {
+              final effective = isSameCollege
+                  ? _collegeController.text.trim()
+                  : (val?.trim() ?? '');
+              if (_selectedEvent?.supportsTeam == true && effective.isEmpty) {
+                return 'College name is required';
               }
               return null;
             },

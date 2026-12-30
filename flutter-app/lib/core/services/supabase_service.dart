@@ -192,11 +192,21 @@ class SupabaseService {
     return Map<String, dynamic>.from(response);
   }
 
-  static const String _eventSelectColumns =
+  static const String _legacyEventSelectColumns =
       'id, event_code, name, category, date, start_time, end_time, '
       'venue, capacity, status, registration_type, max_team_size, '
       'registration_fee, is_spot_registration_enabled, prize_pool, '
       'banner_url, rules_image_url, rules_text';
+
+  static const String _eventSelectColumns =
+      '$_legacyEventSelectColumns, min_team_size, coordinators';
+
+  bool _isMissingColumnError(Object error) {
+    final msg = error.toString();
+    return msg.contains('42703') ||
+        msg.contains('min_team_size') ||
+        msg.contains('coordinators');
+  }
 
   /// Retrieves events assigned to [volunteerId] via `event_staff`.
   ///
@@ -223,18 +233,36 @@ class SupabaseService {
         return List<Map<String, dynamic>>.from(res as List);
       },
       fetchEventsByIds: (eventIds) async {
-        final res = await client
-            .from('events')
-            .select(_eventSelectColumns)
-            .inFilter('id', eventIds);
-        return List<Map<String, dynamic>>.from(res as List);
+        try {
+          final res = await client
+              .from('events')
+              .select(_eventSelectColumns)
+              .inFilter('id', eventIds);
+          return List<Map<String, dynamic>>.from(res as List);
+        } catch (e) {
+          if (!_isMissingColumnError(e)) rethrow;
+          final res = await client
+              .from('events')
+              .select(_legacyEventSelectColumns)
+              .inFilter('id', eventIds);
+          return List<Map<String, dynamic>>.from(res as List);
+        }
       },
       fetchEventsByCodes: (eventCodes) async {
-        final res = await client
-            .from('events')
-            .select(_eventSelectColumns)
-            .inFilter('event_code', eventCodes);
-        return List<Map<String, dynamic>>.from(res as List);
+        try {
+          final res = await client
+              .from('events')
+              .select(_eventSelectColumns)
+              .inFilter('event_code', eventCodes);
+          return List<Map<String, dynamic>>.from(res as List);
+        } catch (e) {
+          if (!_isMissingColumnError(e)) rethrow;
+          final res = await client
+              .from('events')
+              .select(_legacyEventSelectColumns)
+              .inFilter('event_code', eventCodes);
+          return List<Map<String, dynamic>>.from(res as List);
+        }
       },
     );
   }

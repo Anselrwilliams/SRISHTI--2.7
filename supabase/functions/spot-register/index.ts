@@ -8,6 +8,10 @@ import {
   computeEmailRetryDelayMs,
   isValidEmail,
 } from "../_shared/spot_email.ts";
+import {
+  sanitizeTeamMembers,
+  validatePaymentUpiId,
+} from "../_shared/spot_registration.ts";
 
 const MAILER_URL = "https://srishti2-7.vercel.app/api/send_email";
 
@@ -252,15 +256,21 @@ serve(async (req: Request) => {
       return json({ success: false, error: `${field} is required` }, 400);
     }
   }
-  if (teamMembers !== undefined && !Array.isArray(teamMembers)) {
-    return json({ success: false, error: "team_members must be an array" }, 400);
+  const sanitizedMembers = sanitizeTeamMembers(teamMembers);
+  if (!sanitizedMembers.ok) {
+    return json({ success: false, error: sanitizedMembers.error }, 400);
   }
   if (pay.verified !== true || typeof pay.amount !== "number" || !Number.isFinite(pay.amount)) {
     return json({ success: false, error: "Payment must be verified and include a valid amount" }, 400);
   }
+  const paymentMethod = typeof pay.method === "string" ? pay.method.trim().toLowerCase() : "upi";
+  const validatedUpi = validatePaymentUpiId(paymentMethod, pay.upi_id);
+  if (!validatedUpi.ok) {
+    return json({ success: false, error: validatedUpi.error }, 400);
+  }
 
-  // The database procedure rechecks active role, event state, team size, official fee,
-  // duplicates, and payment fields within one transaction.
+  // The database procedure rechecks active role, event state, min/max team size,
+  // member colleges, official fee, approved UPI destination, duplicates, and payment fields.
   const { data, error } = await admin.rpc("fn_create_spot_registration", {
     p_coordinator_auth_id: user.id,
     p_event_id: eventId,
@@ -270,10 +280,11 @@ serve(async (req: Request) => {
     p_participant_college: (person.college as string).trim(),
     p_participant_department: typeof person.department === "string" ? person.department.trim() : "General",
     p_participant_year: typeof person.year === "string" ? person.year.trim() : "1st Year",
-    p_team_members: teamMembers ?? [],
-    p_payment_method: typeof pay.method === "string" ? pay.method : "upi",
+    p_team_members: sanitizedMembers.value,
+    p_payment_method: paymentMethod,
     p_payment_amount: pay.amount,
     p_payment_reference: typeof pay.reference === "string" ? pay.reference : null,
+    p_payment_upi_id: validatedUpi.value,
   });
 
   if (error) {
