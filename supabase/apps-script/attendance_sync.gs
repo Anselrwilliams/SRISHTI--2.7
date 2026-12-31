@@ -1,6 +1,7 @@
 /**
  * SRISHTI 2.7 — Google Apps Script Live Attendance Backup (Festival Gate Arrivals)
- * Worksheet: Fest Check-ins (Columns A:I, Column I hidden UUID idempotency key)
+ * Worksheet: Fest Check-ins (Columns A:J, Column I hidden UUID)
+ * Row Identity: Composite (Column I: arrival_checkin_id, Column C: registration_id)
  *
  * Script Properties required (Project Settings -> Script Properties):
  *   - SYNC_SECRET: Shared random secret matching Supabase GOOGLE_APPS_SCRIPT_SECRET
@@ -26,6 +27,7 @@ var EXPECTED_HEADERS = [
   'Check-in Time (IST)',
   'Check-in Method',
   'Arrival Check-in UUID',
+  'Team Member Names',
 ];
 var MAX_BATCH_SIZE = 100;
 var MAX_CLOCK_SKEW_SECONDS = 300; // 5 minutes
@@ -105,6 +107,10 @@ function ensureWorksheet(spreadsheet, worksheetName) {
   return sheet;
 }
 
+function makeCompositeKey(arrivalId, registrationId) {
+  return String(arrivalId || '').trim().toLowerCase() + '|' + String(registrationId || '').trim().toLowerCase();
+}
+
 function doPost(e) {
   try {
     var props = PropertiesService.getScriptProperties();
@@ -181,22 +187,36 @@ function doPost(e) {
           return jsonResponse({ ok: false, error: 'Unsupported worksheet name' });
         }
       }
+
+      var columnJOnly = payload.update_only_column_j === true;
       var sheet = ensureWorksheet(getSpreadsheet(), DEFAULT_WORKSHEET_NAME);
 
       var lastRow = sheet.getLastRow();
-      var existingIdToRow = {};
+      var compositeToRow = {};
+      var legacyRowsByArrival = {};
+      var eventRowsCountByArrival = {};
+
       if (lastRow >= 2) {
-        var existingValues = sheet.getRange(2, 9, lastRow - 1, 1).getValues();
-        for (var i = 0; i < existingValues.length; i++) {
-          var id = String(existingValues[i][0] || '').trim().toLowerCase();
-          if (id) {
-            existingIdToRow[id] = i + 2;
+        var existingColC = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
+        var existingColI = sheet.getRange(2, 9, lastRow - 1, 1).getValues();
+        for (var i = 0; i < existingColI.length; i++) {
+          var arrId = String(existingColI[i][0] || '').trim().toLowerCase();
+          if (!arrId) continue;
+          var regCell = String(existingColC[i][0] || '').trim().toLowerCase();
+          var rowNumber = i + 2;
+          if (!UUID_RE.test(regCell)) {
+            if (!legacyRowsByArrival[arrId]) legacyRowsByArrival[arrId] = [];
+            legacyRowsByArrival[arrId].push(rowNumber);
+          } else {
+            compositeToRow[makeCompositeKey(arrId, regCell)] = rowNumber;
+            eventRowsCountByArrival[arrId] = (eventRowsCountByArrival[arrId] || 0) + 1;
           }
         }
       }
 
       var updated = 0;
       var appended = 0;
+      var skipped = 0;
       var nextRowNumber = Math.max(lastRow + 1, 2);
       var seenInBatch = {};
 
@@ -209,10 +229,6 @@ function doPost(e) {
         if (!UUID_RE.test(arrivalId)) {
           return jsonResponse({ ok: false, error: 'Invalid arrival_checkin_id UUID at index ' + r });
         }
-        if (seenInBatch[arrivalId]) {
-          continue;
-        }
-        seenInBatch[arrivalId] = true;
 
         var rawValues = Array.isArray(item.values) ? item.values : [
           item.participant_name,
@@ -224,10 +240,30 @@ function doPost(e) {
           item.checkin_time_ist,
           item.checkin_method,
           arrivalId,
+          item.team_member_names || '',
         ];
-        if (rawValues.length !== EXPECTED_HEADERS.length) {
-          return jsonResponse({ ok: false, error: 'Row at index ' + r + ' must have exactly 9 columns' });
+        if (rawValues.length === EXPECTED_HEADERS.length - 1) {
+          rawValues = rawValues.concat([item.team_member_names || '']);
         }
+        if (rawValues.length !== EXPECTED_HEADERS.length) {
+          return jsonResponse({ ok: false, error: 'Row at index ' + r + ' must have 9 or 10 columns' });
+        }
+
+        var regId = String(rawValues[2] || '').trim().toLowerCase();
+        var isLegacyNonUuidPayload = regId.length > 0 && !UUID_RE.test(regId);
+
+        // Guard: never let a legacy non-UUID payload (e.g. participant code or comma list)
+        // collapse existing event-wise rows.
+        if (isLegacyNonUuidPayload && (eventRowsCountByArrival[arrivalId] || 0) > 0) {
+          skipped++;
+          continue;
+        }
+
+        var compositeKey = makeCompositeKey(arrivalId, regId);
+        if (seenInBatch[compositeKey]) {
+          continue;
+        }
+        seenInBatch[compositeKey] = true;
 
         var sanitizedRow = [
           sanitizeSheetCell(rawValues[0]),
@@ -239,26 +275,62 @@ function doPost(e) {
           sanitizeSheetCell(rawValues[6]),
           sanitizeSheetCell(rawValues[7]),
           arrivalId,
+          sanitizeSheetCell(rawValues[9]),
         ];
 
-        var existingRowNum = existingIdToRow[arrivalId];
-        if (existingRowNum) {
-          var updateRange = sheet.getRange(existingRowNum, 1, 1, EXPECTED_HEADERS.length);
+        var exactRowNum = compositeToRow[compositeKey];
+
+        if (columnJOnly) {
+          // Strict composite match ONLY — never ambiguously overwrite multiple event rows.
+          if (exactRowNum) {
+            var colJRange = sheet.getRange(exactRowNum, 10, 1, 1);
+            colJRange.setNumberFormat('@');
+            colJRange.setValues([[sanitizedRow[9]]]);
+            updated++;
+          } else {
+            skipped++;
+          }
+          continue;
+        }
+
+        if (exactRowNum) {
+          var updateRange = sheet.getRange(exactRowNum, 1, 1, EXPECTED_HEADERS.length);
           updateRange.setNumberFormat('@');
           updateRange.setValues([sanitizedRow]);
+          updated++;
+        } else if (
+          regId &&
+          !isLegacyNonUuidPayload &&
+          legacyRowsByArrival[arrivalId] &&
+          legacyRowsByArrival[arrivalId].length > 0
+        ) {
+          // Convert legacy non-UUID row (blank, participant code, or comma list) in place.
+          var convertRowNum = legacyRowsByArrival[arrivalId].shift();
+          var convertRange = sheet.getRange(convertRowNum, 1, 1, EXPECTED_HEADERS.length);
+          convertRange.setNumberFormat('@');
+          convertRange.setValues([sanitizedRow]);
+          compositeToRow[compositeKey] = convertRowNum;
+          eventRowsCountByArrival[arrivalId] = (eventRowsCountByArrival[arrivalId] || 0) + 1;
           updated++;
         } else {
           var appendRange = sheet.getRange(nextRowNumber, 1, 1, EXPECTED_HEADERS.length);
           appendRange.setNumberFormat('@');
           appendRange.setValues([sanitizedRow]);
-          existingIdToRow[arrivalId] = nextRowNumber;
+          compositeToRow[compositeKey] = nextRowNumber;
+          if (regId && !isLegacyNonUuidPayload) {
+            eventRowsCountByArrival[arrivalId] = (eventRowsCountByArrival[arrivalId] || 0) + 1;
+          }
           nextRowNumber++;
           appended++;
         }
       }
 
       sheet.hideColumns(9);
-      return jsonResponse({ ok: true, updated: updated, appended: appended });
+      return jsonResponse(
+        skipped > 0 || columnJOnly
+          ? { ok: true, updated: updated, appended: appended, skipped: skipped }
+          : { ok: true, updated: updated, appended: appended },
+      );
     } finally {
       lock.releaseLock();
     }
@@ -269,4 +341,3 @@ function doPost(e) {
     });
   }
 }
-

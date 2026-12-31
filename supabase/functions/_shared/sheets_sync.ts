@@ -16,6 +16,7 @@ export const SHEETS_HEADERS = [
   "Check-in Time (IST)",
   "Check-in Method",
   "Arrival Check-in UUID",
+  "Team Member Names",
 ] as const;
 
 export interface ArrivalSheetsRecord {
@@ -25,11 +26,38 @@ export interface ArrivalSheetsRecord {
   registration_ids: string;
   event_names: string;
   team_name?: string | null;
+  team_member_names?: string | null;
   checked_in_at?: string;
   checkin_date_ist?: string;
   checkin_time_ist?: string;
   checkin_method?: string;
   source?: string;
+}
+
+/**
+ * Extracts additional team member names from a `registrations.team_members`
+ * JSONB array in original order.
+ * - Does NOT exclude teammates who share the leader's name (since `team_members`
+ *   already contains additional members only).
+ * - Preserves legitimate teammates who share the same name within a registration.
+ * - Safely ignores null, undefined, non-array, non-object, or blank entries.
+ */
+export function extractTeamMemberNames(
+  rawTeamMembers: unknown,
+): string {
+  if (!Array.isArray(rawTeamMembers) || rawTeamMembers.length === 0) return "";
+  const names: string[] = [];
+
+  for (const entry of rawTeamMembers) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const rawName = (entry as Record<string, unknown>).name;
+    if (typeof rawName !== "string") continue;
+    const trimmed = rawName.trim();
+    if (!trimmed) continue;
+    names.push(trimmed);
+  }
+
+  return names.join(", ");
 }
 
 /**
@@ -93,9 +121,10 @@ export function formatCheckinMethod(source: string | null | undefined): string {
 }
 
 /**
- * Converts a database arrival record into the exact 9-column sheet row [A..I].
+ * Converts a database arrival record into the exact 10-column sheet row [A..J].
  * Column I (index 8) is the technical idempotency key (`arrival_checkin_id`).
- * Missing team names remain blank (`""`).
+ * Column J (index 9) is comma-separated additional team member names.
+ * Missing team names and member names remain blank (`""`).
  */
 export function buildSheetRow(record: ArrivalSheetsRecord): string[] {
   let dateIst = record.checkin_date_ist ?? "";
@@ -120,6 +149,7 @@ export function buildSheetRow(record: ArrivalSheetsRecord): string[] {
     sanitizeSheetCell(timeIst),
     sanitizeSheetCell(method),
     String(record.arrival_checkin_id ?? "").trim(),
+    sanitizeSheetCell(record.team_member_names ?? ""),
   ];
 }
 
@@ -129,19 +159,46 @@ export interface UpsertPlan {
 }
 
 /**
- * Plans idempotent updates vs appends using Column I (`arrival_checkin_id`).
- * `existingColumnI` should be the values of column I starting at row 2
- * (i.e., index 0 corresponds to spreadsheet row 2).
+ * Builds the composite idempotency key for event-wise attendance rows:
+ *   `${arrival_checkin_id}|${registration_id}` (lowercased, trimmed).
+ * When a checked-in participant has no registered event yet, registration_id is "".
  */
+export function makeSheetRowKey(
+  arrivalCheckinId: string | null | undefined,
+  registrationId: string | null | undefined,
+): string {
+  const arr = String(arrivalCheckinId ?? "").trim().toLowerCase();
+  const reg = String(registrationId ?? "").trim().toLowerCase();
+  return `${arr}|${reg}`;
+}
+
+/**
+ * Plans idempotent event-wise updates vs appends using composite key
+ * `(Column I: arrival_checkin_id, Column C: registration_id)`.
+ * Legacy combined rows (matching arrival_checkin_id with blank or comma-separated
+ * Column C) are converted in place by the first event row for that arrival.
+ */
+const SHEET_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function planUpsertOperations(
   existingColumnI: string[],
   rows: string[][],
+  existingColumnC: string[] = [],
 ): UpsertPlan {
-  const idToRow = new Map<string, number>();
+  const compositeToRow = new Map<string, number>();
+  const legacyRowsByArrival = new Map<string, number[]>();
+
   for (let i = 0; i < existingColumnI.length; i++) {
-    const key = String(existingColumnI[i] ?? "").trim();
-    if (key) {
-      idToRow.set(key, i + 2); // Row 1 is the header row
+    const arrKey = String(existingColumnI[i] ?? "").trim().toLowerCase();
+    if (!arrKey) continue;
+    const regCell = String(existingColumnC[i] ?? "").trim().toLowerCase();
+    const rowNum = i + 2; // Row 1 is the header row
+    if (!SHEET_UUID_RE.test(regCell)) {
+      const list = legacyRowsByArrival.get(arrKey) ?? [];
+      list.push(rowNum);
+      legacyRowsByArrival.set(arrKey, list);
+    } else {
+      compositeToRow.set(`${arrKey}|${regCell}`, rowNum);
     }
   }
 
@@ -150,17 +207,29 @@ export function planUpsertOperations(
   const seenInBatch = new Set<string>();
 
   for (const row of rows) {
-    const key = String(row[8] ?? "").trim();
-    if (!key || seenInBatch.has(key)) continue;
+    const arrKey = String(row[8] ?? "").trim().toLowerCase();
+    const regKey = String(row[2] ?? "").trim().toLowerCase();
+    if (!arrKey) continue;
+    const key = `${arrKey}|${regKey}`;
+    if (seenInBatch.has(key)) continue;
     seenInBatch.add(key);
 
-    const existingRowNumber = idToRow.get(key);
-    if (existingRowNumber !== undefined) {
-      updates.push({ rowNumber: existingRowNumber, values: row });
-    } else {
-      appends.push(row);
-      idToRow.set(key, existingColumnI.length + 2 + appends.length - 1);
+    const exactRowNumber = compositeToRow.get(key);
+    if (exactRowNumber !== undefined) {
+      updates.push({ rowNumber: exactRowNumber, values: row });
+      continue;
     }
+
+    const legacyList = legacyRowsByArrival.get(arrKey);
+    if (legacyList && legacyList.length > 0 && regKey && !regKey.includes(",")) {
+      const convertRowNum = legacyList.shift()!;
+      updates.push({ rowNumber: convertRowNum, values: row });
+      compositeToRow.set(key, convertRowNum);
+      continue;
+    }
+
+    appends.push(row);
+    compositeToRow.set(key, existingColumnI.length + 2 + appends.length - 1);
   }
 
   return { updates, appends };
@@ -273,6 +342,7 @@ export function buildAppsScriptPayload(
         checkin_date_ist: values[5],
         checkin_time_ist: values[6],
         checkin_method: values[7],
+        team_member_names: values[9],
         values,
       };
     }),

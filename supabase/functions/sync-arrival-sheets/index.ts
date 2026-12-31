@@ -122,18 +122,27 @@ serve(async (req: Request) => {
     }
 
     const syncedAt = new Date().toISOString();
-    await admin
-      .from("sheets_sync_queue")
-      .update({
-        status: "synced",
-        synced_at: syncedAt,
-        lease_expires_at: null,
-        claimed_by: null,
-        last_error: null,
-        updated_at: syncedAt,
-      })
-      .in("id", jobIds)
-      .eq("claimed_by", workerId);
+    const { error: completeError } = await admin.rpc("fn_complete_sheets_sync_batch", {
+      p_worker_id: workerId,
+      p_job_ids: jobIds,
+      p_claimed_seqs: dueJobs.map((j: { dirty_seq?: number }) => Number(j.dirty_seq ?? 1)),
+    });
+    if (completeError) {
+      // Fallback: avoid leaving claimed leases stuck if completion RPC errors unexpectedly.
+      console.error("fn_complete_sheets_sync_batch failed:", completeError.code);
+      await admin
+        .from("sheets_sync_queue")
+        .update({
+          status: "synced",
+          synced_at: syncedAt,
+          lease_expires_at: null,
+          claimed_by: null,
+          last_error: null,
+          updated_at: syncedAt,
+        })
+        .in("id", jobIds)
+        .eq("claimed_by", workerId);
+    }
 
     return json({
       success: true,
